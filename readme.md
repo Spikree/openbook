@@ -1,142 +1,71 @@
-# OpenBook 
+# OpenBook
 
-An open-source, privacy-first study assistant for students with learning disabilities. Powered by local AI via Ollama — no data leaves your machine.
+An open-source, privacy-first study assistant for students with learning disabilities. OpenBook is a desktop app. Point it at your notes and course material, then chat with them, summarise them, and quiz yourself on them.
+
+You choose where the AI runs. With Ollama, everything stays on your machine. You can also use Claude Code, Codex, or any OpenAI-compatible provider.
 
 ## Features
 
-- Upload and manage PDF documents
-- Chat with your documents using local AI
-- Generate summaries
-- Flashcards with spaced repetition
-- Exam questions
-- Multiple choice questions
-- Accessibility features — dyslexia font, high contrast, reading ruler, font size control
-- Dark/light theme
+**Your library**
+- Add whole folders of notes, or upload single files: PDF, Word (`.docx`), Markdown and plain text
+- Folders you link stay in sync and are re-indexed when their files change
+- Untick a file to keep it out of the AI's answers
+
+**Studying**
+- Chat with your material, with inline citations back to the file and page
+- Summaries, flashcards with spaced repetition, written exams with AI marking, and multiple-choice quizzes
+- Chat, flashcards, exams, quizzes and summaries are all saved between sessions
+
+**AI providers**
+- **Ollama**: local and private
+- **Claude Code** and **Codex**: sign in with your own account. They get read-only access to your library.
+- **Custom providers**: OpenRouter, OpenAI, Gemini, Groq, LM Studio, or any other OpenAI-compatible endpoint. API keys are encrypted with your operating system's keychain.
+- Switch models from the picker in the chat box. You can also set the reasoning effort and allow web search per chat.
+
+**Accessibility**
+- Read aloud with a natural-sounding voice (Kokoro) that runs on your machine, or use your system voice
+- Dyslexia-friendly font, high contrast, reading ruler and adjustable font size
+- Light, dark and system modes, with several colour themes
 
 ---
 
-## Running with Docker (Recommended)
+## Running OpenBook
 
-The easiest way to run OpenBook. Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/).
-
-### Prerequisites
-- Docker Desktop installed and running
-- [Ollama](https://ollama.com) installed and running locally
-- A model pulled in Ollama e.g. `ollama pull llama3.2`
-
-### Steps
-
-```bash
-# 1. Clone the repo
-git clone https://github.com/yourusername/openbook.git
-cd openbook
-
-# 2. Start the full stack
-docker compose up --build
-```
-
-That's it. The app will be available at:
-- Frontend: http://localhost:5173
-- Backend API: http://localhost:8000
-- API docs: http://localhost:8000/docs
-
-To stop:
-```bash
-docker compose down
-```
-
-To start again without rebuilding:
-```bash
-docker compose up -d
-```
-
----
-
-## Running Manually
+OpenBook is a desktop app built with Electron. You don't need Docker, Python or a database server.
 
 ### Prerequisites
 - Node.js 20+
-- Python 3.11+
-- PostgreSQL 16
-- [Ollama](https://ollama.com) installed and running
-- A model pulled e.g. `ollama pull llama3.2`
+- At least one AI provider:
+  - [Ollama](https://ollama.com) running locally, with a model pulled, e.g. `ollama pull gemma4:e2b`
+  - Claude Code or Codex, installed and signed in with your Claude or ChatGPT account
+  - An API key for any OpenAI-compatible provider, added in Settings → Providers
 
-### 1. Database
-
-Start PostgreSQL and create the database:
+### Development
 
 ```bash
-psql -U postgres -c "CREATE DATABASE openbook;"
-```
-
-### 2. Backend
-
-```bash
-cd openbook-backend
-
-# Create and activate virtual environment
-python3.11 -m venv venv
-source venv/bin/activate  # on Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Create .env file
-cp .env.example .env
-# Edit .env with your database URL and Ollama settings
-
-# Run migrations
-alembic upgrade head
-
-# Start the server
-uvicorn app.main:app --reload
-```
-
-Backend runs at http://localhost:8000
-
-### 3. Frontend
-
-```bash
-cd openbook-frontend
-
-# Install dependencies
 npm install
-
-# Start the dev server
+npm --prefix openbook-frontend install
 npm run dev
 ```
 
-Frontend runs at http://localhost:5173
+This starts the Vite dev server and the Electron app together.
 
-### 4. Ollama
-
-Make sure Ollama is running:
+### Build
 
 ```bash
-ollama serve
+npm start      # build and launch the app
+npm run dist   # build installers into release/
 ```
 
-Pull a model if you haven't already:
+Your data is stored in a SQLite database in Electron's user data folder.
 
-```bash
-ollama pull llama3.2
-# or
-ollama pull gemma4:e2b
-# or any other model that supports tools
-```
+The read-aloud voice is a one-time download of about 100 MB, which you start from Settings → Read aloud.
+
+### Privacy
+
+With Ollama, or the local read-aloud voice, nothing leaves your computer. If you choose Claude Code, Codex or a cloud provider, the parts of your library needed to answer a question are sent to that provider.
 
 ---
-
-## Environment Variables
-
-Create a `.env` file in `openbook-backend/` based on this template:
-
-```env
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/openbook
-UPLOADS_DIR=uploads
-OLLAMA_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.2
-```
 
 ## Tech Stack
 
@@ -145,12 +74,11 @@ OLLAMA_MODEL=llama3.2
 | Frontend | React, TypeScript, Tailwind CSS, shadcn/ui |
 | Routing | TanStack Router |
 | State | Zustand |
-| Backend | FastAPI, Python |
-| Database | PostgreSQL |
-| ORM | SQLAlchemy (async) |
-| Migrations | Alembic |
-| AI | Ollama (local) |
-| Container | Docker + Docker Compose |
+| Desktop shell | Electron |
+| Backend | Hono (in Electron main), TypeScript |
+| Database | SQLite (better-sqlite3) |
+| ORM / Migrations | Drizzle |
+| AI | Ollama, Claude Code, Codex, OpenAI-compatible providers |
 
 ---
 

@@ -1,4 +1,3 @@
-import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,16 +7,15 @@ import {
 import { useSettingsStore } from "@/store/settingsStore";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
+import { AppearanceSection } from "./AppearanceSection";
+import { ProvidersSection } from "./ProvidersSection";
+import { ReadAloudSection } from "./ReadAloudSection";
 import {
-  Bot,
   Accessibility,
   BookOpen,
   Heart,
   ExternalLink,
 } from "lucide-react";
-import { api } from "@/api/client";
-
-type ModelInfo = { name: string; capabilities: string[] };
 
 interface SettingsDialogProps {
   open: boolean;
@@ -26,66 +24,17 @@ interface SettingsDialogProps {
 
 export function SettingsSheet({ open, onOpenChange }: SettingsDialogProps) {
   const {
-    ollamaUrl,
-    ollamaModel,
     dyslexiaFont,
     fontSize,
     lineHeight,
     highContrast,
     readingRuler,
-    setOllamaUrl,
-    setOllamaModel,
     toggleDyslexiaFont,
     setFontSize,
     setLineHeight,
     toggleHighContrast,
     toggleReadingRuler,
-    setSelectedModelCapabilities,
   } = useSettingsStore();
-
-  const [availableModels, setAvailableModels] = useState<
-    { name: string; capabilities: string[] }[]
-  >([]);
-  const [modelsLoading, setModelsLoading] = useState(false);
-  const [modelsError, setModelsError] = useState<string | null>(null);
-
-  const [prevOpen, setPrevOpen] = useState(open);
-
-  if (open !== prevOpen) {
-    setPrevOpen(open);
-    if (open) {
-      setModelsLoading(true);
-      setModelsError(null);
-    }
-  }
-
-  useEffect(() => {
-    if (!open) return;
-
-    api
-      .getModels()
-      .then((data: { models: ModelInfo[] }) => {
-        setAvailableModels(data.models);
-
-        if (data.models.length > 0) {
-          const modelExists = data.models.some((m) => m.name === ollamaModel);
-          if (!modelExists) {
-            setOllamaModel(data.models[0].name);
-          }
-        }
-      })
-      .catch((err) => setModelsError(err.message))
-      .finally(() => setModelsLoading(false));
-  }, [open, ollamaModel, setOllamaModel]);
-
-  useEffect(() => {
-    const selected = availableModels.find((m) => m.name === ollamaModel);
-    if (selected) {
-      setSelectedModelCapabilities(selected.capabilities);
-    } else {
-      setSelectedModelCapabilities([]);
-    }
-  }, [availableModels, ollamaModel, setSelectedModelCapabilities]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -95,64 +44,11 @@ export function SettingsSheet({ open, onOpenChange }: SettingsDialogProps) {
         </DialogHeader>
 
         <div className="space-y-8 pb-4">
-          {/* AI Configuration */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Bot className="w-4 h-4 text-primary" />
-              <h2 className="text-sm font-semibold text-foreground">
-                AI Configuration
-              </h2>
-            </div>
-            <Separator />
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-foreground">
-                  Ollama URL
-                </label>
-                <input
-                  type="text"
-                  value={ollamaUrl}
-                  onChange={(e) => setOllamaUrl(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                />
-                <p className="text-xs text-muted-foreground">
-                  The URL where your Ollama instance is running
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-foreground">
-                  Model
-                </label>
-                {modelsLoading ? (
-                  <p className="text-xs text-muted-foreground">
-                    Loading models...
-                  </p>
-                ) : modelsError ? (
-                  <p className="text-xs text-destructive">{modelsError}</p>
-                ) : (
-                  <select
-                    value={ollamaModel}
-                    onChange={(e) => {
-                      setOllamaModel(e.target.value);
-                    }}
-                    className="w-full px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                  >
-                    {availableModels.length === 0 && (
-                      <option>No models found</option>
-                    )}
-                    {availableModels.map((m) => (
-                      <option key={m.name} value={m.name}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  Models installed on your Ollama instance
-                </p>
-              </div>
-            </div>
-          </section>
+          <AppearanceSection />
+
+          <ProvidersSection open={open} />
+
+          <ReadAloudSection open={open} />
 
           {/* Accessibility */}
           <section className="space-y-4">

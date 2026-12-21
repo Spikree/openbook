@@ -6,6 +6,11 @@ import { toast } from "sonner";
 
 // ───────────────────────── entities ─────────────────────────
 
+export interface ToolActivity {
+  name: string;
+  summary: string;
+}
+
 export interface Message {
   id: string;
   openBookId: string;
@@ -13,15 +18,31 @@ export interface Message {
   content: string;
   createdAt: string;
   image?: string;
+  /** files the agent read or searched to answer — empty for local models */
+  tools?: ToolActivity[];
 }
 
+/** A folder an OpenBook draws material from. */
+export interface LibraryRoot {
+  id: string;
+  openBookId: string;
+  path: string;
+  kind: "managed" | "linked";
+  addedAt: string;
+}
+
+/** A file discovered under one of those folders. */
 export interface OpenBookDocument {
   id: string;
   openBookId: string;
+  rootId: string;
   name: string;
+  relPath: string;
+  kind: "pdf" | "docx" | "text";
   size: number;
-  content: string;
-  uploadedAt: string;
+  /** ticked in the library panel; stored on the backend so it survives restarts */
+  included: boolean;
+  modifiedAt: string;
 }
 
 export interface Flashcard {
@@ -76,17 +97,11 @@ export interface MCQSession {
   createdAt: string;
 }
 
-export interface SummarySession {
-  id: string;
-  openBookId: string;
-  content: string;
-  createdAt: string;
-}
-
 export interface Summary {
   id: string;
   openBookId: string;
-  documentId: string;
+  /** summaries cover the ticked library, so this is usually null */
+  documentId: string | null;
   content: string;
   createdAt: string;
 }
@@ -105,15 +120,14 @@ export interface OpenBook {
   name: string;
   createdAt: string;
   updatedAt: string;
+  rootIds: string[];
   documentIds: string[];
   noteIds: string[];
   flashcardIds: string[];
   examSessionIds: string[];
   mcqSessionIds: string[];
-  summarySessionIds: string[];
   summaryIds: string[];
   messageIds: string[];
-  selectedDocumentIds: string[];
 }
 
 // ───────────────────────── store ─────────────────────────
@@ -123,9 +137,9 @@ interface OpenBookStore {
   documents: Record<string, OpenBookDocument>;
   notes: Record<string, Note>;
   flashcards: Record<string, Flashcard>;
+  roots: Record<string, LibraryRoot>;
   examSessions: Record<string, ExamSession>;
   mcqSessions: Record<string, MCQSession>;
-  summarySessions: Record<string, SummarySession>;
   summaries: Record<string, Summary>;
   messages: Record<string, Message>;
 
@@ -135,48 +149,51 @@ interface OpenBookStore {
 
   loadOpenBooks: () => Promise<void>;
 
-  uploadDocument: (openBookId: string, file: File) => Promise<void>;
+  loadLibrary: (openBookId: string) => Promise<void>;
+  linkFolder: (openBookId: string, path: string) => Promise<void>;
+  unlinkFolder: (openBookId: string, rootId: string) => Promise<void>;
+  uploadFiles: (openBookId: string, files: File[]) => Promise<void>;
+  reindexLibrary: (openBookId: string) => Promise<void>;
   removeDocument: (openBookId: string, docId: string) => Promise<void>;
-  toggleDocumentSelection: (openBookId: string, docId: string) => void;
-  selectAllDocuments: (openBookId: string) => void;
-  clearDocumentSelection: (openBookId: string) => void;
+  setDocumentsIncluded: (
+    openBookId: string,
+    docIds: string[] | "all",
+    included: boolean,
+  ) => Promise<void>;
 
+  /** Chat, flashcards, exams, MCQs and summaries — fetched when a book opens. */
+  loadStudy: (openBookId: string) => Promise<void>;
+
+  /**
+   * Local only: the chat route saves messages itself, so this just shows
+   * them. The ids match what the backend stored.
+   */
   addMessage: (
     openBookId: string,
     message: Omit<Message, "openBookId">,
   ) => void;
-  clearConversation: (openBookId: string) => void;
+  clearConversation: (openBookId: string) => Promise<void>;
 
   generateFlashcards: (openBookId: string) => Promise<void>;
-  addFlashcard: (
-    openBookId: string,
-    flashcard: Omit<Flashcard, "openBookId">,
-  ) => void;
-  removeFlashcard: (openBookId: string, flashcardId: string) => void;
+  removeFlashcard: (openBookId: string, flashcardId: string) => Promise<void>;
+  removeAllFlashcards: (openBookId: string) => Promise<void>;
 
-  generateExam: (openBookId: string) => Promise<void>;
-  generateMCQ: (openBookId: string) => Promise<void>;
-  addExamSession: (
-    openBookId: string,
-    session: Omit<ExamSession, "openBookId">,
-  ) => void;
-  addMCQSession: (
-    openBookId: string,
-    session: Omit<MCQSession, "openBookId">,
-  ) => void;
-  addSummarySession: (
-    openBookId: string,
-    session: Omit<SummarySession, "openBookId">,
-  ) => void;
-  removeExamSession: (openBookId: string, sessionId: string) => void;
-  removeMCQSession: (openBookId: string, sessionId: string) => void;
-  removeSummarySession: (openBookId: string, sessionId: string) => void;
+  /** Both resolve to the new session's id, for opening it straight away. */
+  generateExam: (openBookId: string) => Promise<string>;
+  generateMCQ: (openBookId: string) => Promise<string>;
+  saveExamAttempt: (
+    sessionId: string,
+    attempt: { answers?: Record<string, string>; result?: MarkingResult | null },
+  ) => Promise<void>;
+  saveMCQSelections: (
+    sessionId: string,
+    selections: Record<string, number | null>,
+  ) => Promise<void>;
+  removeExamSession: (openBookId: string, sessionId: string) => Promise<void>;
+  removeMCQSession: (openBookId: string, sessionId: string) => Promise<void>;
 
-  addSummary: (
-    openBookId: string,
-    summary: Omit<Summary, "openBookId">,
-  ) => void;
-  removeSummary: (openBookId: string, summaryId: string) => void;
+  generateSummary: (openBookId: string) => Promise<void>;
+  removeSummary: (openBookId: string, summaryId: string) => Promise<void>;
 
   createNote: (openBookId: string, title: string) => Promise<Note>;
   updateNote: (
@@ -204,6 +221,203 @@ const omitIds = <T>(
   return next;
 };
 
+interface IndexResult {
+  indexed: number;
+  unchanged: number;
+  removed: number;
+  failed: { relPath: string; reason: string }[];
+  truncated: boolean;
+}
+
+/** Surface what a reindex actually did, including the files it could not read. */
+const reportIndex = (
+  index: IndexResult | undefined,
+  { announceNoChanges = false } = {},
+) => {
+  if (!index) return;
+  const parts: string[] = [];
+  if (index.indexed) parts.push(`${index.indexed} indexed`);
+  if (index.removed) parts.push(`${index.removed} removed`);
+
+  if (parts.length) toast.success(parts.join(", "));
+  else if (announceNoChanges) toast.success("Library is up to date");
+
+  if (index.truncated) {
+    toast.warning(
+      "That folder is very large — only part of it was indexed. Consider linking a narrower folder.",
+    );
+  }
+  if (index.failed?.length) {
+    toast.warning(
+      `Could not read ${index.failed.length} file(s): ${index.failed
+        .slice(0, 3)
+        .map((f) => f.relPath)
+        .join(", ")}`,
+    );
+  }
+};
+
+/** Wire shapes — the API speaks snake_case; entities above are camelCase. */
+interface RootPayload {
+  id: string;
+  path: string;
+  kind: "managed" | "linked";
+  added_at: string;
+}
+
+interface DocumentPayload {
+  id: string;
+  root_id: string;
+  name: string;
+  rel_path: string;
+  kind: "pdf" | "docx" | "text";
+  size: number;
+  included: boolean;
+  modified_at: string;
+}
+
+interface OpenBookFullPayload {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+  roots?: RootPayload[];
+  documents?: DocumentPayload[];
+}
+
+interface MessagePayload {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  image: string | null;
+  tools: ToolActivity[];
+  created_at: string;
+}
+
+interface FlashcardPayload {
+  id: string;
+  front: string;
+  back: string;
+  interval: number;
+  ease_factor: number;
+  due_date: string;
+  created_at: string;
+}
+
+interface ExamSessionPayload {
+  id: string;
+  questions: ExamSession["questions"];
+  result: MarkingResult | null;
+  created_at: string;
+}
+
+interface MCQSessionPayload {
+  id: string;
+  questions: MCQSession["questions"];
+  created_at: string;
+}
+
+interface SummaryPayload {
+  id: string;
+  document_id: string | null;
+  content: string;
+  created_at: string;
+}
+
+interface StudyPayload {
+  messages: MessagePayload[];
+  flashcards: FlashcardPayload[];
+  exam_sessions: ExamSessionPayload[];
+  mcq_sessions: MCQSessionPayload[];
+  summaries: SummaryPayload[];
+}
+
+const toMessage = (m: MessagePayload, openBookId: string): Message => ({
+  id: m.id,
+  openBookId,
+  role: m.role,
+  content: m.content,
+  createdAt: m.created_at,
+  ...(m.image ? { image: m.image } : {}),
+  ...(m.tools?.length ? { tools: m.tools } : {}),
+});
+
+const toFlashcard = (f: FlashcardPayload, openBookId: string): Flashcard => ({
+  id: f.id,
+  openBookId,
+  front: f.front,
+  back: f.back,
+  interval: f.interval,
+  easeFactor: f.ease_factor,
+  dueDate: f.due_date,
+  createdAt: f.created_at,
+});
+
+const toExamSession = (
+  e: ExamSessionPayload,
+  openBookId: string,
+): ExamSession => ({
+  id: e.id,
+  openBookId,
+  questions: e.questions,
+  result: e.result,
+  createdAt: e.created_at,
+});
+
+const toMCQSession = (m: MCQSessionPayload, openBookId: string): MCQSession => ({
+  id: m.id,
+  openBookId,
+  questions: m.questions,
+  createdAt: m.created_at,
+});
+
+const toSummary = (s: SummaryPayload, openBookId: string): Summary => ({
+  id: s.id,
+  openBookId,
+  documentId: s.document_id,
+  content: s.content,
+  createdAt: s.created_at,
+});
+
+/** Put an entity in its table and append its id to the book, once. */
+const upsertChild = <K extends keyof OpenBook, T extends { id: string }>(
+  book: OpenBook,
+  idsKey: K,
+  table: Record<string, T>,
+  entity: T,
+) => {
+  const ids = book[idsKey] as unknown as string[];
+  return {
+    table: { ...table, [entity.id]: entity },
+    book: ids.includes(entity.id)
+      ? book
+      : { ...book, [idsKey]: [...ids, entity.id] },
+  };
+};
+
+const toRoot = (r: RootPayload, openBookId: string): LibraryRoot => ({
+  id: r.id,
+  openBookId,
+  path: r.path,
+  kind: r.kind,
+  addedAt: r.added_at,
+});
+
+const toDocument = (
+  d: DocumentPayload,
+  openBookId: string,
+): OpenBookDocument => ({
+  id: d.id,
+  openBookId,
+  rootId: d.root_id,
+  name: d.name,
+  relPath: d.rel_path,
+  kind: d.kind,
+  size: d.size,
+  included: d.included ?? true,
+  modifiedAt: d.modified_at,
+});
+
 const emptyBook = (
   id: string,
   name: string,
@@ -214,27 +428,26 @@ const emptyBook = (
   name,
   createdAt: createdAt ?? new Date().toISOString(),
   updatedAt: updatedAt ?? new Date().toISOString(),
+  rootIds: [],
   documentIds: [],
   noteIds: [],
   flashcardIds: [],
   examSessionIds: [],
   mcqSessionIds: [],
-  summarySessionIds: [],
   summaryIds: [],
   messageIds: [],
-  selectedDocumentIds: [],
 });
 
 export const useOpenBookStore = create<OpenBookStore>()(
   persist(
     (set, get) => ({
       openBooks: {},
+      roots: {},
       documents: {},
       notes: {},
       flashcards: {},
       examSessions: {},
       mcqSessions: {},
-      summarySessions: {},
       summaries: {},
       messages: {},
 
@@ -270,15 +483,12 @@ export const useOpenBookStore = create<OpenBookStore>()(
             const { [id]: _removed, ...restBooks } = state.openBooks;
             return {
               openBooks: restBooks,
+              roots: omitIds(state.roots, book.rootIds),
               documents: omitIds(state.documents, book.documentIds),
               notes: omitIds(state.notes, book.noteIds),
               flashcards: omitIds(state.flashcards, book.flashcardIds),
               examSessions: omitIds(state.examSessions, book.examSessionIds),
               mcqSessions: omitIds(state.mcqSessions, book.mcqSessionIds),
-              summarySessions: omitIds(
-                state.summarySessions,
-                book.summarySessionIds,
-              ),
               summaries: omitIds(state.summaries, book.summaryIds),
               messages: omitIds(state.messages, book.messageIds),
             };
@@ -320,20 +530,20 @@ export const useOpenBookStore = create<OpenBookStore>()(
 
           // normalize: flatten nested API responses into entity tables
           const openBooks: Record<string, OpenBook> = {};
+          const roots: Record<string, LibraryRoot> = {};
           const documents: Record<string, OpenBookDocument> = {};
           const notes: Record<string, Note> = {};
 
-          fullBooks.forEach((ob: any, i: number) => {
+          fullBooks.forEach((ob: OpenBookFullPayload, i: number) => {
+            const rootIds: string[] = [];
+            (ob.roots ?? []).forEach((r) => {
+              roots[r.id] = toRoot(r, ob.id);
+              rootIds.push(r.id);
+            });
+
             const documentIds: string[] = [];
-            ob.documents.forEach((d: any) => {
-              documents[d.id] = {
-                id: d.id,
-                openBookId: ob.id,
-                name: d.name,
-                size: d.size,
-                content: d.content,
-                uploadedAt: d.uploaded_at,
-              };
+            (ob.documents ?? []).forEach((d) => {
+              documents[d.id] = toDocument(d, ob.id);
               documentIds.push(d.id);
             });
 
@@ -345,142 +555,235 @@ export const useOpenBookStore = create<OpenBookStore>()(
 
             openBooks[ob.id] = {
               ...emptyBook(ob.id, ob.name, ob.created_at, ob.updated_at),
+              rootIds,
               documentIds,
               noteIds,
-              selectedDocumentIds: documentIds, // select all by default, as before
             };
           });
 
-          // sessions/messages were never persisted — reset on load, as before
-          set({
-            openBooks,
-            documents,
-            notes,
-            flashcards: {},
-            examSessions: {},
-            mcqSessions: {},
-            summarySessions: {},
-            summaries: {},
-            messages: {},
+          // Study history is loaded per book by loadStudy, which can land
+          // before or after this — so keep what it already fetched rather
+          // than blanking it, and only drop books that no longer exist.
+          set((state) => {
+            const gone = Object.values(state.openBooks).filter(
+              (b) => !openBooks[b.id],
+            );
+            for (const book of Object.values(openBooks)) {
+              const prev = state.openBooks[book.id];
+              if (!prev) continue;
+              book.messageIds = prev.messageIds;
+              book.flashcardIds = prev.flashcardIds;
+              book.examSessionIds = prev.examSessionIds;
+              book.mcqSessionIds = prev.mcqSessionIds;
+              book.summaryIds = prev.summaryIds;
+            }
+            const goneIds = (key: keyof OpenBook) =>
+              gone.flatMap((b) => (b[key] as string[] | undefined) ?? []);
+            return {
+              openBooks,
+              roots,
+              documents,
+              notes,
+              messages: omitIds(state.messages, goneIds("messageIds")),
+              flashcards: omitIds(state.flashcards, goneIds("flashcardIds")),
+              examSessions: omitIds(
+                state.examSessions,
+                goneIds("examSessionIds"),
+              ),
+              mcqSessions: omitIds(state.mcqSessions, goneIds("mcqSessionIds")),
+              summaries: omitIds(state.summaries, goneIds("summaryIds")),
+            };
           });
         } catch (err) {
           toastError("Failed to load OpenBooks", err);
         }
       },
 
-      // ───────── documents ─────────
+      // ───────── library ─────────
+      // Material is a set of folders, not a list of uploads. Every mutation
+      // triggers a reindex on the backend, so all of these re-sync the whole
+      // library rather than patching entities individually.
 
-      uploadDocument: async (openBookId, file) => {
+      loadLibrary: async (openBookId) => {
         try {
-          const uploaded = await api.uploadDocument(openBookId, file);
-          // two-step write: entity into table, id into parent array
+          const data = await api.getLibrary(openBookId);
           set((state) => {
             const book = state.openBooks[openBookId];
             if (!book) return state;
+
+            const roots: Record<string, LibraryRoot> = omitIds(
+              state.roots,
+              book.rootIds,
+            );
+            const documents: Record<string, OpenBookDocument> = omitIds(
+              state.documents,
+              book.documentIds,
+            );
+
+            const rootIds: string[] = [];
+            for (const r of data.roots as RootPayload[]) {
+              roots[r.id] = toRoot(r, openBookId);
+              rootIds.push(r.id);
+            }
+            const documentIds: string[] = [];
+            for (const d of data.files as DocumentPayload[]) {
+              documents[d.id] = toDocument(d, openBookId);
+              documentIds.push(d.id);
+            }
+
             return {
-              documents: {
-                ...state.documents,
-                [uploaded.id]: {
-                  id: uploaded.id,
-                  openBookId,
-                  name: uploaded.name,
-                  size: uploaded.size,
-                  content: "",
-                  uploadedAt: uploaded.uploaded_at,
-                },
-              },
+              roots,
+              documents,
               openBooks: {
                 ...state.openBooks,
-                [openBookId]: {
-                  ...book,
-                  documentIds: [...book.documentIds, uploaded.id],
-                  selectedDocumentIds: [
-                    ...book.selectedDocumentIds,
-                    uploaded.id,
-                  ],
-                  updatedAt: new Date().toISOString(),
-                },
+                [openBookId]: { ...book, rootIds, documentIds },
               },
             };
           });
         } catch (err) {
-          toastError(`Failed to upload ${file.name}`, err);
+          toastError("Failed to load library", err);
+        }
+      },
+
+      linkFolder: async (openBookId, path) => {
+        try {
+          const { index } = await api.linkFolder(openBookId, path);
+          await get().loadLibrary(openBookId);
+          reportIndex(index);
+        } catch (err) {
+          toastError("Failed to link folder", err);
           throw err;
+        }
+      },
+
+      unlinkFolder: async (openBookId, rootId) => {
+        try {
+          await api.unlinkFolder(openBookId, rootId);
+          await get().loadLibrary(openBookId);
+          toast.success("Folder unlinked. Files on disk were not touched.");
+        } catch (err) {
+          toastError("Failed to unlink folder", err);
+          throw err;
+        }
+      },
+
+      uploadFiles: async (openBookId, files) => {
+        try {
+          const index = await api.uploadFiles(openBookId, files);
+          await get().loadLibrary(openBookId);
+          reportIndex(index);
+        } catch (err) {
+          toastError("Failed to add files", err);
+          throw err;
+        }
+      },
+
+      reindexLibrary: async (openBookId) => {
+        try {
+          const index = await api.reindexLibrary(openBookId);
+          await get().loadLibrary(openBookId);
+          reportIndex(index, { announceNoChanges: true });
+        } catch (err) {
+          toastError("Failed to rescan library", err);
+        }
+      },
+
+      // Optimistic: flip the ticks immediately, roll back if the backend refuses.
+      setDocumentsIncluded: async (openBookId, docIds, included) => {
+        const book = get().openBooks[openBookId];
+        if (!book) return;
+        const ids = docIds === "all" ? book.documentIds : docIds;
+        const before = get().documents;
+
+        set((state) => {
+          const documents = { ...state.documents };
+          for (const id of ids) {
+            if (documents[id]) documents[id] = { ...documents[id], included };
+          }
+          return { documents };
+        });
+
+        try {
+          await api.setSelection(
+            openBookId,
+            docIds === "all"
+              ? { all: true, included }
+              : { documentIds: docIds, included },
+          );
+        } catch (err) {
+          set({ documents: before });
+          toastError("Failed to update selection", err);
         }
       },
 
       removeDocument: async (openBookId, docId) => {
         try {
-          await api.deleteDocument(docId);
+          await api.removeFile(docId);
+          await get().loadLibrary(openBookId);
+        } catch (err) {
+          toastError("Failed to remove file", err);
+          throw err;
+        }
+      },
+
+      // ───────── study history ─────────
+
+      loadStudy: async (openBookId) => {
+        try {
+          const data: StudyPayload = await api.getStudy(openBookId);
           set((state) => {
             const book = state.openBooks[openBookId];
             if (!book) return state;
+
+            // replace this book's slice of each table wholesale
+            const messages = omitIds(state.messages, book.messageIds);
+            const flashcards = omitIds(state.flashcards, book.flashcardIds);
+            const examSessions = omitIds(
+              state.examSessions,
+              book.examSessionIds,
+            );
+            const mcqSessions = omitIds(state.mcqSessions, book.mcqSessionIds);
+            const summaries = omitIds(state.summaries, book.summaryIds);
+
+            data.messages.forEach(
+              (m) => (messages[m.id] = toMessage(m, openBookId)),
+            );
+            data.flashcards.forEach(
+              (f) => (flashcards[f.id] = toFlashcard(f, openBookId)),
+            );
+            data.exam_sessions.forEach(
+              (e) => (examSessions[e.id] = toExamSession(e, openBookId)),
+            );
+            data.mcq_sessions.forEach(
+              (m) => (mcqSessions[m.id] = toMCQSession(m, openBookId)),
+            );
+            data.summaries.forEach(
+              (x) => (summaries[x.id] = toSummary(x, openBookId)),
+            );
+
             return {
-              documents: omitIds(state.documents, [docId]),
+              messages,
+              flashcards,
+              examSessions,
+              mcqSessions,
+              summaries,
               openBooks: {
                 ...state.openBooks,
                 [openBookId]: {
                   ...book,
-                  documentIds: book.documentIds.filter((id) => id !== docId),
-                  selectedDocumentIds: book.selectedDocumentIds.filter(
-                    (id) => id !== docId,
-                  ),
-                  updatedAt: new Date().toISOString(),
+                  messageIds: data.messages.map((m) => m.id),
+                  flashcardIds: data.flashcards.map((f) => f.id),
+                  examSessionIds: data.exam_sessions.map((e) => e.id),
+                  mcqSessionIds: data.mcq_sessions.map((m) => m.id),
+                  summaryIds: data.summaries.map((x) => x.id),
                 },
               },
             };
           });
         } catch (err) {
-          toastError("Failed to delete document", err);
-          throw err;
+          toastError("Failed to load study history", err);
         }
       },
-
-      toggleDocumentSelection: (openBookId, docId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                selectedDocumentIds: book.selectedDocumentIds.includes(docId)
-                  ? book.selectedDocumentIds.filter((id) => id !== docId)
-                  : [...book.selectedDocumentIds, docId],
-              },
-            },
-          };
-        }),
-
-      selectAllDocuments: (openBookId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                selectedDocumentIds: [...book.documentIds],
-              },
-            },
-          };
-        }),
-
-      clearDocumentSelection: (openBookId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: { ...book, selectedDocumentIds: [] },
-            },
-          };
-        }),
-
-      // ───────── messages ─────────
 
       addMessage: (openBookId, message) =>
         set((state) => {
@@ -502,50 +805,36 @@ export const useOpenBookStore = create<OpenBookStore>()(
           };
         }),
 
-      clearConversation: (openBookId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            messages: omitIds(state.messages, book.messageIds),
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                messageIds: [],
-                updatedAt: new Date().toISOString(),
+      clearConversation: async (openBookId) => {
+        try {
+          await api.clearConversation(openBookId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            return {
+              messages: omitIds(state.messages, book.messageIds),
+              openBooks: {
+                ...state.openBooks,
+                [openBookId]: {
+                  ...book,
+                  messageIds: [],
+                  updatedAt: new Date().toISOString(),
+                },
               },
-            },
-          };
-        }),
+            };
+          });
+        } catch (err) {
+          toastError("Failed to clear conversation", err);
+        }
+      },
 
       // ───────── flashcards ─────────
 
       generateFlashcards: async (openBookId) => {
         try {
-          const book = get().openBooks[openBookId];
-          if (!book) return;
-          const data = await api.generateFlashcards(
-            openBookId,
-            book.selectedDocumentIds,
-          );
-          const cards: Flashcard[] = data.flashcards.map(
-            (card: {
-              front?: string;
-              back?: string;
-              question?: string;
-              answer?: string;
-            }) => ({
-              id: crypto.randomUUID(),
-              openBookId,
-              front: card.front ?? card.question ?? "",
-              back: card.back ?? card.answer ?? "",
-              interval: 1,
-              easeFactor: 2.5,
-              dueDate: new Date().toISOString(),
-              createdAt: new Date().toISOString(),
-            }),
-          );
+          const data: { flashcards: FlashcardPayload[] } =
+            await api.generateFlashcards(openBookId);
+          const cards = data.flashcards.map((f) => toFlashcard(f, openBookId));
           set((state) => {
             const b = state.openBooks[openBookId];
             if (!b) return state;
@@ -569,71 +858,73 @@ export const useOpenBookStore = create<OpenBookStore>()(
         }
       },
 
-      addFlashcard: (openBookId, flashcard) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          const exists = book.flashcardIds.includes(flashcard.id);
-          return {
-            flashcards: {
-              ...state.flashcards,
-              [flashcard.id]: { ...flashcard, openBookId },
-            },
-            openBooks: exists
-              ? state.openBooks // upsert: table write only, id already in array
-              : {
-                  ...state.openBooks,
-                  [openBookId]: {
-                    ...book,
-                    flashcardIds: [...book.flashcardIds, flashcard.id],
-                  },
+      removeFlashcard: async (openBookId, flashcardId) => {
+        try {
+          await api.deleteFlashcard(flashcardId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            return {
+              flashcards: omitIds(state.flashcards, [flashcardId]),
+              openBooks: {
+                ...state.openBooks,
+                [openBookId]: {
+                  ...book,
+                  flashcardIds: book.flashcardIds.filter(
+                    (id) => id !== flashcardId,
+                  ),
                 },
-          };
-        }),
-
-      removeFlashcard: (openBookId, flashcardId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            flashcards: omitIds(state.flashcards, [flashcardId]),
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                flashcardIds: book.flashcardIds.filter(
-                  (id) => id !== flashcardId,
-                ),
               },
-            },
-          };
-        }),
+            };
+          });
+        } catch (err) {
+          toastError("Failed to delete flashcard", err);
+        }
+      },
 
-      // ───────── exam / mcq / summary sessions ─────────
+      removeAllFlashcards: async (openBookId) => {
+        try {
+          await api.deleteAllFlashcards(openBookId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            return {
+              flashcards: omitIds(state.flashcards, book.flashcardIds),
+              openBooks: {
+                ...state.openBooks,
+                [openBookId]: { ...book, flashcardIds: [] },
+              },
+            };
+          });
+        } catch (err) {
+          toastError("Failed to delete flashcards", err);
+        }
+      },
+
+      // ───────── exams / mcqs ─────────
+      // The backend stores each session as it generates it; attempts are
+      // written back with saveExamAttempt / saveMCQSelections.
 
       generateExam: async (openBookId) => {
         try {
-          const book = get().openBooks[openBookId];
-          if (!book) throw new Error("OpenBook not found");
-          const data = await api.generateExam(
-            openBookId,
-            book.selectedDocumentIds,
-          );
-          const session: ExamSession = {
-            id: crypto.randomUUID(),
-            openBookId,
-            questions: data.questions.map(
-              (q: { question: string; answer: string }) => ({
-                id: crypto.randomUUID(),
-                question: q.question,
-                answer: q.answer,
-                userAnswer: "",
-              }),
-            ),
-            result: null,
-            createdAt: new Date().toISOString(),
-          };
-          get().addExamSession(openBookId, session);
+          const data: { session: ExamSessionPayload } =
+            await api.generateExam(openBookId);
+          const session = toExamSession(data.session, openBookId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            const { table, book: next } = upsertChild(
+              book,
+              "examSessionIds",
+              state.examSessions,
+              session,
+            );
+            return {
+              examSessions: table,
+              openBooks: { ...state.openBooks, [openBookId]: next },
+            };
+          });
+          return session.id;
         } catch (err) {
           toastError("Failed to generate exam", err);
           throw err;
@@ -642,207 +933,179 @@ export const useOpenBookStore = create<OpenBookStore>()(
 
       generateMCQ: async (openBookId) => {
         try {
-          const book = get().openBooks[openBookId];
-          if (!book) throw new Error("OpenBook not found");
-          const data = await api.generateMCQ(
-            openBookId,
-            book.selectedDocumentIds,
-          );
-          const session: MCQSession = {
-            id: crypto.randomUUID(),
-            openBookId,
-            questions: data.questions.map(
-              (q: {
-                question: string;
-                options: string[];
-                correct_index?: number;
-                answer?: string;
-              }) => {
-                let correctIndex = q.correct_index ?? 0;
-                if (q.answer && q.correct_index === undefined) {
-                  const found = q.options.findIndex(
-                    (o) =>
-                      o.toLowerCase().trim() === q.answer!.toLowerCase().trim(),
-                  );
-                  if (found !== -1) correctIndex = found;
-                }
-                return {
-                  id: crypto.randomUUID(),
-                  question: q.question,
-                  options: q.options,
-                  correctIndex,
-                  selectedIndex: null,
-                };
-              },
-            ),
-            createdAt: new Date().toISOString(),
-          };
-          get().addMCQSession(openBookId, session);
+          const data: { session: MCQSessionPayload } =
+            await api.generateMCQ(openBookId);
+          const session = toMCQSession(data.session, openBookId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            const { table, book: next } = upsertChild(
+              book,
+              "mcqSessionIds",
+              state.mcqSessions,
+              session,
+            );
+            return {
+              mcqSessions: table,
+              openBooks: { ...state.openBooks, [openBookId]: next },
+            };
+          });
+          return session.id;
         } catch (err) {
           toastError("Failed to generate MCQ", err);
           throw err;
         }
       },
 
-      addExamSession: (openBookId, session) =>
+      // Both apply the change locally rather than adopting the response:
+      // saves fire in quick succession and their responses can land out of
+      // order, so the last one to arrive is not necessarily the newest.
+      saveExamAttempt: async (sessionId, attempt) => {
+        const { answers = {}, result } = attempt;
         set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          const exists = book.examSessionIds.includes(session.id);
+          const prev = state.examSessions[sessionId];
+          if (!prev) return state;
           return {
             examSessions: {
               ...state.examSessions,
-              [session.id]: { ...session, openBookId },
+              [sessionId]: {
+                ...prev,
+                questions: prev.questions.map((q) =>
+                  q.id in answers ? { ...q, userAnswer: answers[q.id] } : q,
+                ),
+                ...(result !== undefined ? { result } : {}),
+              },
             },
-            openBooks: exists
-              ? state.openBooks
-              : {
-                  ...state.openBooks,
-                  [openBookId]: {
-                    ...book,
-                    examSessionIds: [...book.examSessionIds, session.id],
-                  },
-                },
           };
-        }),
+        });
+        try {
+          await api.updateExam(sessionId, attempt);
+        } catch (err) {
+          toastError("Failed to save exam", err);
+        }
+      },
 
-      addMCQSession: (openBookId, session) =>
+      saveMCQSelections: async (sessionId, selections) => {
         set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          const exists = book.mcqSessionIds.includes(session.id);
+          const prev = state.mcqSessions[sessionId];
+          if (!prev) return state;
           return {
             mcqSessions: {
               ...state.mcqSessions,
-              [session.id]: { ...session, openBookId },
+              [sessionId]: {
+                ...prev,
+                questions: prev.questions.map((q) =>
+                  q.id in selections
+                    ? { ...q, selectedIndex: selections[q.id] }
+                    : q,
+                ),
+              },
             },
-            openBooks: exists
-              ? state.openBooks
-              : {
-                  ...state.openBooks,
-                  [openBookId]: {
-                    ...book,
-                    mcqSessionIds: [...book.mcqSessionIds, session.id],
-                  },
+          };
+        });
+        try {
+          await api.updateMCQ(sessionId, selections);
+        } catch (err) {
+          toastError("Failed to save answers", err);
+        }
+      },
+
+      removeExamSession: async (openBookId, sessionId) => {
+        try {
+          await api.deleteExam(sessionId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            return {
+              examSessions: omitIds(state.examSessions, [sessionId]),
+              openBooks: {
+                ...state.openBooks,
+                [openBookId]: {
+                  ...book,
+                  examSessionIds: book.examSessionIds.filter(
+                    (id) => id !== sessionId,
+                  ),
                 },
-          };
-        }),
+              },
+            };
+          });
+        } catch (err) {
+          toastError("Failed to delete exam", err);
+        }
+      },
 
-      addSummarySession: (openBookId, session) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          const exists = book.summarySessionIds.includes(session.id);
-          return {
-            summarySessions: {
-              ...state.summarySessions,
-              [session.id]: { ...session, openBookId },
-            },
-            openBooks: exists
-              ? state.openBooks
-              : {
-                  ...state.openBooks,
-                  [openBookId]: {
-                    ...book,
-                    summarySessionIds: [...book.summarySessionIds, session.id],
-                  },
+      removeMCQSession: async (openBookId, sessionId) => {
+        try {
+          await api.deleteMCQ(sessionId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            return {
+              mcqSessions: omitIds(state.mcqSessions, [sessionId]),
+              openBooks: {
+                ...state.openBooks,
+                [openBookId]: {
+                  ...book,
+                  mcqSessionIds: book.mcqSessionIds.filter(
+                    (id) => id !== sessionId,
+                  ),
                 },
-          };
-        }),
-
-      removeExamSession: (openBookId, sessionId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            examSessions: omitIds(state.examSessions, [sessionId]),
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                examSessionIds: book.examSessionIds.filter(
-                  (id) => id !== sessionId,
-                ),
               },
-            },
-          };
-        }),
-
-      removeMCQSession: (openBookId, sessionId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            mcqSessions: omitIds(state.mcqSessions, [sessionId]),
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                mcqSessionIds: book.mcqSessionIds.filter(
-                  (id) => id !== sessionId,
-                ),
-              },
-            },
-          };
-        }),
-
-      removeSummarySession: (openBookId, sessionId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            summarySessions: omitIds(state.summarySessions, [sessionId]),
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                summarySessionIds: book.summarySessionIds.filter(
-                  (id) => id !== sessionId,
-                ),
-              },
-            },
-          };
-        }),
+            };
+          });
+        } catch (err) {
+          toastError("Failed to delete MCQ", err);
+        }
+      },
 
       // ───────── summaries ─────────
 
-      addSummary: (openBookId, summary) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          const exists = book.summaryIds.includes(summary.id);
-          return {
-            summaries: {
-              ...state.summaries,
-              [summary.id]: { ...summary, openBookId },
-            },
-            openBooks: exists
-              ? state.openBooks
-              : {
-                  ...state.openBooks,
-                  [openBookId]: {
-                    ...book,
-                    summaryIds: [...book.summaryIds, summary.id],
-                  },
-                },
-          };
-        }),
+      generateSummary: async (openBookId) => {
+        try {
+          const data: { summary: SummaryPayload } =
+            await api.summarise(openBookId);
+          const summary = toSummary(data.summary, openBookId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            const { table, book: next } = upsertChild(
+              book,
+              "summaryIds",
+              state.summaries,
+              summary,
+            );
+            return {
+              summaries: table,
+              openBooks: { ...state.openBooks, [openBookId]: next },
+            };
+          });
+        } catch (err) {
+          toastError("Failed to generate summary", err);
+          throw err;
+        }
+      },
 
-      removeSummary: (openBookId, summaryId) =>
-        set((state) => {
-          const book = state.openBooks[openBookId];
-          if (!book) return state;
-          return {
-            summaries: omitIds(state.summaries, [summaryId]),
-            openBooks: {
-              ...state.openBooks,
-              [openBookId]: {
-                ...book,
-                summaryIds: book.summaryIds.filter((id) => id !== summaryId),
+      removeSummary: async (openBookId, summaryId) => {
+        try {
+          await api.deleteSummary(summaryId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            return {
+              summaries: omitIds(state.summaries, [summaryId]),
+              openBooks: {
+                ...state.openBooks,
+                [openBookId]: {
+                  ...book,
+                  summaryIds: book.summaryIds.filter((id) => id !== summaryId),
+                },
               },
-            },
-          };
-        }),
+            };
+          });
+        } catch (err) {
+          toastError("Failed to delete summary", err);
+        }
+      },
 
       // ───────── notes ─────────
 
@@ -931,16 +1194,15 @@ export const useOpenBookStore = create<OpenBookStore>()(
     }),
     {
       name: "openbook-store",
-      version: 1, // old nested shape is incompatible; backend rebuilds on startup
+      // v2: documents became library files and per-file selection was removed,
+      // so a v1 book has no rootIds and would crash the selectors. Discarding
+      // is safe — loadOpenBooks refetches everything from the backend.
+      version: 2,
       migrate: () => undefined as never,
       partialize: (state) => ({
         openBooks: state.openBooks,
-        documents: Object.fromEntries(
-          Object.entries(state.documents).map(([id, d]) => [
-            id,
-            { ...d, content: "" },
-          ]),
-        ),
+        roots: state.roots,
+        documents: state.documents,
       }),
     },
   ),
@@ -959,6 +1221,16 @@ export const useBookDocuments = (bookId: string | null | undefined) =>
       const book = bookId ? s.openBooks[bookId] : undefined;
       return book
         ? book.documentIds.map((id) => s.documents[id]).filter(isDefined)
+        : [];
+    }),
+  );
+
+export const useBookRoots = (bookId: string | null | undefined) =>
+  useOpenBookStore(
+    useShallow((s) => {
+      const book = bookId ? s.openBooks[bookId] : undefined;
+      return book
+        ? book.rootIds.map((id) => s.roots[id]).filter(isDefined)
         : [];
     }),
   );

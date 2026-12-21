@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { useUIStore } from "@/store/uiStore";
-import { useOpenBookStore, useBookMessages } from "@/store/openBookStore";
+import {
+  useOpenBookStore,
+  useBookDocuments,
+  useBookMessages,
+} from "@/store/openBookStore";
 import { Button } from "@/components/ui/button";
 import {
   SendHorizonal,
@@ -9,13 +13,72 @@ import {
   Volume2,
   VolumeX,
   ImagePlus,
+  FileSearch,
+  Search,
+  Globe,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/api/client";
-import ReactMarkdown from "react-markdown";
 import { useTTS } from "@/hooks/useTTS";
 import { useSettingsStore } from "@/store/settingsStore";
+import { ModelPicker } from "@/components/chat/ModelPicker";
+import {
+  EffortPicker,
+  ModelNotice,
+  SourceToggle,
+} from "@/components/chat/ComposerControls";
+import { Markdown } from "@/components/chat/Markdown";
+import type { ToolActivity } from "@/store/openBookStore";
+import { toast } from "sonner";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
+
+const TOOL_VERB: Record<string, string> = {
+  Read: "Read",
+  Grep: "Searched",
+  Glob: "Listed",
+  Run: "Ran",
+  WebSearch: "Searched the web for",
+  WebFetch: "Opened",
+};
+
+const toolIcon = (name: string) =>
+  name === "Read"
+    ? FileSearch
+    : name === "WebSearch" || name === "WebFetch"
+      ? Globe
+      : Search;
+
+/** What the agent read or searched, shown inline so the work is visible. */
+function ToolTrace({
+  tools,
+  live,
+}: {
+  tools: ToolActivity[];
+  live?: boolean;
+}) {
+  if (!tools.length) return null;
+  return (
+    <div className="flex flex-col gap-0.5 mb-1.5">
+      {tools.map((t, i) => {
+        const Icon = toolIcon(t.name);
+        return (
+        <div
+          key={`${t.name}-${i}`}
+          className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
+        >
+          <Icon className="w-3 h-3 shrink-0" />
+          <span className="truncate">
+            {TOOL_VERB[t.name] ?? "Used"} {t.summary}
+          </span>
+          {live && i === tools.length - 1 && (
+            <span className="w-1 h-1 rounded-full bg-primary animate-pulse" />
+          )}
+        </div>
+        );
+      })}
+    </div>
+  );
+}
 
 interface ChatPanelProps {
   openBookId: string;
@@ -25,10 +88,11 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
   const addMessage = useOpenBookStore((s) => s.addMessage);
   const clearConversation = useOpenBookStore((s) => s.clearConversation);
 
-  // book meta: needed for selectedDocumentIds
+  // book meta: still needed to guard against a missing OpenBook
   const book = useActiveOpenBook();
   // resolved message entities, in order
   const messages = useBookMessages(openBookId);
+  const documents = useBookDocuments(openBookId);
 
   const { pendingChatMessage, setPendingChatMessage } = useUIStore();
   const [input, setInput] = useState("");
@@ -39,9 +103,15 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
   const { speak, stop, isSpeaking } = useTTS();
 
   const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [activeTools, setActiveTools] = useState<ToolActivity[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { selectedModelCapabilities } = useSettingsStore();
-  const canUseVision = selectedModelCapabilities.includes("vision");
+  const provider = useSettingsStore((s) => s.provider);
+  const selectedModelCapabilities = useSettingsStore(
+    (s) => s.selectedModelCapabilities,
+  );
+  // image input is an Ollama-vision feature; the agent providers take text
+  const canUseVision =
+    provider === "ollama" && selectedModelCapabilities.includes("vision");
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -90,30 +160,49 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
     setInput("");
     setIsLoading(true);
     setStreamingContent("");
+    setActiveTools([]);
+
+    // collected outside state so the done handler sees the final list
+    const tools: ToolActivity[] = [];
+
+    const finish = () => {
+      setStreamingContent("");
+      setActiveTools([]);
+      setIsLoading(false);
+    };
 
     try {
       await api.chat(
         openBookId,
         userMessage.content,
-        book.selectedDocumentIds,
         history,
-        (chunk) => setStreamingContent((prev) => prev + chunk),
-        (full) => {
-          addMessage(openBookId, {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: full,
-            createdAt: new Date().toISOString(),
-          });
-          setStreamingContent("");
-          setIsLoading(false);
+        {
+          onText: (delta) => setStreamingContent((prev) => prev + delta),
+          onTool: (tool) => {
+            tools.push(tool);
+            setActiveTools([...tools]);
+          },
+          onDone: (full, messageId) => {
+            addMessage(openBookId, {
+              id: messageId ?? crypto.randomUUID(),
+              role: "assistant",
+              content: full,
+              createdAt: new Date().toISOString(),
+              ...(tools.length ? { tools: [...tools] } : {}),
+            });
+            finish();
+          },
+          onError: (message) => {
+            toast.error(message);
+            finish();
+          },
         },
         imageToSend ? [imageToSend] : undefined,
+        userMessage.id,
       );
     } catch (err) {
-      console.error(err);
-      setIsLoading(false);
-      setStreamingContent("");
+      toast.error(err instanceof Error ? err.message : String(err));
+      finish();
     }
   };
 
@@ -138,14 +227,16 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
 
   if (!book) return null;
 
-  const noDocsSelected = book.selectedDocumentIds.length === 0;
+  const isEmptyLibrary = documents.length === 0;
+  const nothingTicked = !isEmptyLibrary && !documents.some((d) => d.included);
+  const cannotAsk = isEmptyLibrary || nothingTicked;
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-4 py-2 border-b border-border shrink-0">
         <p className="text-xs text-muted-foreground">
-          {book.selectedDocumentIds.length} document
-          {book.selectedDocumentIds.length !== 1 ? "s" : ""} selected
+          {documents.filter((d) => d.included).length} of {documents.length} file
+          {documents.length === 1 ? "" : "s"} in use
         </p>
         {messages.length > 0 && (
           <Button
@@ -162,7 +253,7 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {messages.length === 0 && !streamingContent ? (
           <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-2">
-            <p className="text-sm">Ask anything about your documents</p>
+            <p className="text-sm">Ask anything about your material</p>
             <p className="text-xs opacity-60">
               Select text anywhere to explain, simplify or define
             </p>
@@ -179,9 +270,10 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
               >
                 {msg.role === "assistant" ? (
                   <div className="flex flex-col gap-1 max-w-[80%]">
+                    {msg.tools?.length ? <ToolTrace tools={msg.tools} /> : null}
                     <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
                       <div className="prose prose-sm dark:prose-invert max-w-none">
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        <Markdown>{msg.content}</Markdown>
                       </div>
                     </div>
                     <button
@@ -221,11 +313,14 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
                 <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
                   <Bot className="w-3.5 h-3.5 text-primary" />
                 </div>
-                <div className="max-w-[80%] rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
-                  <div className="prose prose-sm dark:prose-invert max-w-none">
-                    <ReactMarkdown>{streamingContent}</ReactMarkdown>
+                <div className="max-w-[80%] flex flex-col">
+                  <ToolTrace tools={activeTools} live />
+                  <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
+                    <div className="prose prose-sm dark:prose-invert max-w-none">
+                      <Markdown>{streamingContent}</Markdown>
+                    </div>
+                    <span className="inline-block w-1 h-3 bg-primary ml-0.5 animate-pulse" />
                   </div>
-                  <span className="inline-block w-1 h-3 bg-primary ml-0.5 animate-pulse" />
                 </div>
               </div>
             )}
@@ -235,6 +330,9 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
                 <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                   <Bot className="w-3.5 h-3.5 text-primary" />
                 </div>
+                {activeTools.length > 0 ? (
+                  <ToolTrace tools={activeTools} live />
+                ) : (
                 <div className="bg-muted rounded-xl px-3 py-2">
                   <div className="flex gap-1 items-center h-4">
                     <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:0ms]" />
@@ -242,6 +340,7 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
                     <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:300ms]" />
                   </div>
                 </div>
+                )}
               </div>
             )}
           </>
@@ -291,11 +390,13 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={
-              noDocsSelected
-                ? "Select documents first..."
-                : "Ask about your documents..."
+              isEmptyLibrary
+                ? "Add a folder or files first..."
+                : nothingTicked
+                  ? "Tick at least one file on the left..."
+                  : "Ask about your material..."
             }
-            disabled={noDocsSelected}
+            disabled={cannotAsk}
             rows={1}
             className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary max-h-32 overflow-y-auto disabled:opacity-50"
             style={{ minHeight: "38px" }}
@@ -304,16 +405,24 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
             size="icon"
             onClick={handleSend}
             disabled={
-              (!input.trim() && !pendingImage) || isLoading || noDocsSelected
+              (!input.trim() && !pendingImage) || isLoading || cannotAsk
             }
             className="shrink-0"
           >
             <SendHorizonal className="w-4 h-4" />
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground mt-2">
-          Shift + Enter for new line
-        </p>
+        <div className="flex items-center justify-between gap-2 mt-2">
+          <div className="flex items-center gap-0.5 min-w-0 flex-wrap">
+            <ModelPicker disabled={isLoading} />
+            <EffortPicker disabled={isLoading} />
+            <SourceToggle disabled={isLoading} />
+          </div>
+          <p className="text-xs text-muted-foreground shrink-0 hidden sm:block">
+            Shift + Enter for new line
+          </p>
+        </div>
+        <ModelNotice />
       </div>
     </div>
   );

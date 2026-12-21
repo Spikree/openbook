@@ -1,0 +1,329 @@
+import type {
+  EffortLevel,
+  query as QueryFn,
+} from "@anthropic-ai/claude-agent-sdk";
+
+import { claudeRuntimeStatus } from "../runtime.js";
+import { promptWithHistory } from "./prompt.js";
+
+/**
+ * The SDK is ESM. esbuild would turn a normal `import()` in a CJS bundle into
+ * `require()`, which cannot load it — so the import is hidden behind a
+ * constructed function that the bundler leaves alone.
+ */
+const importSdk = new Function(
+  'return import("@anthropic-ai/claude-agent-sdk")',
+) as () => Promise<{ query: typeof QueryFn }>;
+
+let sdk: { query: typeof QueryFn } | null = null;
+
+async function query(...args: Parameters<typeof QueryFn>) {
+  sdk ??= await importSdk();
+  return sdk.query(...args);
+}
+import type {
+  AgentEvent,
+  ChatRequest,
+  GenerateRequest,
+  LLMProvider,
+  ModelInfo,
+  ProviderRequest,
+  ProviderStatus,
+} from "./types.js";
+
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+/**
+ * Anthropic requires 30-day data retention for Fable-tier models (they are
+ * not offered under zero data retention). Matched by id so it also covers
+ * versions the runtime adds later.
+ */
+const retentionNotice = (id: string) =>
+  /^claude-(fable|mythos)-/.test(id)
+    ? "Requires 30-day data retention — Anthropic keeps these requests for 30 days"
+    : undefined;
+
+/**
+ * Used only when the runtime cannot be asked (not installed, or the probe
+ * failed). A snapshot of what Agent SDK 0.3.281 reported on 2026-09-24 — the
+ * live list can differ by account, which is why it is normally asked for.
+ */
+const FALLBACK_MODELS: ModelInfo[] = [
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", efforts: EFFORTS },
+  {
+    id: "claude-fable-5-1[1m]",
+    label: "Claude Fable 5.1",
+    efforts: EFFORTS,
+    dataNotice: retentionNotice("claude-fable-5-1"),
+  },
+  { id: "claude-sonnet-5", label: "Claude Sonnet 5", efforts: EFFORTS },
+  { id: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5" },
+];
+
+const DEFAULT_MODEL = "claude-sonnet-5";
+
+/** "claude-opus-5-5" → "Claude Opus 5.5"; drops date and context suffixes. */
+function labelFor(id: string): string {
+  const bare = id
+    .replace(/\[.*\]$/, "")
+    .replace(/^claude-/, "")
+    .replace(/-\d{8}$/, "");
+  const [family, ...version] = bare.split("-");
+  if (!family) return id;
+  return `Claude ${family[0].toUpperCase()}${family.slice(1)} ${version.join(".")}`.trim();
+}
+
+let modelCache: ModelInfo[] | null = null;
+
+/**
+ * The model list comes from the Claude Code runtime itself, so it follows SDK
+ * updates instead of going stale in this file. A prompt stream that never
+ * yields opens a session without starting a turn — no API call is made.
+ */
+async function listModels(): Promise<ModelInfo[]> {
+  if (modelCache) return modelCache;
+  const runtime = claudeRuntimeStatus();
+  if (!runtime.installed) return FALLBACK_MODELS;
+
+  let release = () => {};
+  const idle = (async function* () {
+    await new Promise<void>((resolve) => (release = resolve));
+  })() as AsyncIterable<never>;
+
+  try {
+    const q = await query({
+      prompt: idle,
+      options: {
+        settingSources: [],
+        tools: [],
+        ...(runtime.executablePath
+          ? { pathToClaudeCodeExecutable: runtime.executablePath }
+          : {}),
+      },
+    });
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("timed out")), 20_000),
+    );
+    const reported = await Promise.race([q.supportedModels(), timeout]);
+    release();
+    q.close();
+
+    const seen = new Set<string>();
+    const models: ModelInfo[] = [];
+    for (const m of reported) {
+      // aliases ("opus", "default") resolve to a real id; full ids may carry
+      // a context suffix like [1m] that must be passed through unchanged
+      const resolved = m.resolvedModel ?? m.value;
+      if (seen.has(resolved)) continue;
+      seen.add(resolved);
+      models.push({
+        id: m.value.startsWith("claude-") ? m.value : resolved,
+        label: labelFor(resolved),
+        ...(m.supportsEffort && m.supportedEffortLevels?.length
+          ? { efforts: m.supportedEffortLevels }
+          : {}),
+        ...(retentionNotice(resolved)
+          ? { dataNotice: retentionNotice(resolved) }
+          : {}),
+      });
+    }
+    if (models.length) modelCache = models;
+    return models.length ? models : FALLBACK_MODELS;
+  } catch (err) {
+    release();
+    console.warn("[claude] could not list models:", (err as Error).message);
+    return FALLBACK_MODELS;
+  }
+}
+
+/**
+ * Read-only by construction. `tools` is the base tool set — not `allowedTools`,
+ * which only auto-approves. A study assistant has no business writing files or
+ * running shell commands, so Bash/Write/Edit simply do not exist for it.
+ * Web tools exist only for a request the student allowed the internet on.
+ */
+const READ_ONLY_TOOLS = ["Read", "Grep", "Glob"];
+const WEB_TOOLS = ["WebSearch", "WebFetch"];
+
+const isEffort = (e: string | null | undefined): e is EffortLevel =>
+  !!e && EFFORTS.includes(e);
+
+function optionsFor(req: ProviderRequest) {
+  const runtime = claudeRuntimeStatus();
+  const tools = req.allowWeb ? [...READ_ONLY_TOOLS, ...WEB_TOOLS] : READ_ONLY_TOOLS;
+  return {
+    // the workspace holds CLAUDE.md, INDEX.md and the text mirrors
+    cwd: req.workspaceDir,
+    // library folders are read in place rather than copied
+    additionalDirectories: req.readRoots,
+    tools,
+    allowedTools: tools,
+    // the runtime downgrades a level the model does not support
+    ...(isEffort(req.effort) ? { effort: req.effort } : {}),
+    // load CLAUDE.md from the workspace without inheriting the user's own
+    // global Claude Code config into a study session
+    settingSources: ["project" as const],
+    model: req.model || DEFAULT_MODEL,
+    ...(runtime.executablePath
+      ? { pathToClaudeCodeExecutable: runtime.executablePath }
+      : {}),
+    ...(req.sessionId ? { resume: req.sessionId } : {}),
+    ...(req.signal ? { abortController: toController(req.signal) } : {}),
+  };
+}
+
+function toController(signal: AbortSignal): AbortController {
+  const controller = new AbortController();
+  if (signal.aborted) controller.abort();
+  else signal.addEventListener("abort", () => controller.abort(), { once: true });
+  return controller;
+}
+
+/** A short, human phrase for what the agent is doing right now. */
+function describeTool(name: string, input: Record<string, unknown>): string {
+  const file = (input.file_path ?? input.path) as string | undefined;
+  const pattern = input.pattern as string | undefined;
+
+  if (name === "Read" && file) return file.split("/").slice(-2).join("/");
+  if (name === "Grep" && pattern) return `"${pattern}"`;
+  if (name === "Glob" && pattern) return pattern;
+  if (name === "WebSearch" && typeof input.query === "string")
+    return `"${input.query}"`;
+  if (name === "WebFetch" && typeof input.url === "string") {
+    try {
+      return new URL(input.url).hostname;
+    } catch {
+      return input.url;
+    }
+  }
+  return "";
+}
+
+export const claudeProvider: LLMProvider = {
+  id: "claude",
+  // reads the library itself via Grep/Glob/Read
+  consumesContext: false,
+  supportsWeb: true,
+
+  async status(): Promise<ProviderStatus> {
+    const runtime = claudeRuntimeStatus();
+    return {
+      id: "claude",
+      label: "Claude Code",
+      available: runtime.installed && runtime.authenticated,
+      reason: runtime.reason,
+      badge: "cloud",
+      supportsWeb: true,
+      models: await listModels(),
+    };
+  },
+
+  async *streamChat(req: ChatRequest): AsyncGenerator<AgentEvent> {
+    const runtime = claudeRuntimeStatus();
+    if (!runtime.installed || !runtime.authenticated) {
+      yield { type: "error", message: runtime.reason ?? "Claude Code unavailable" };
+      return;
+    }
+
+    let full = "";
+    let sessionId: string | undefined;
+
+    try {
+      const stream = await query({
+        prompt: promptWithHistory(req),
+        options: { ...optionsFor(req), includePartialMessages: true },
+      });
+
+      for await (const msg of stream) {
+        if (msg.type === "system" && msg.subtype === "init") {
+          sessionId = msg.session_id;
+          continue;
+        }
+
+        // token-level deltas, so text appears as it is generated
+        if (msg.type === "stream_event") {
+          const event = msg.event as {
+            type: string;
+            delta?: { type?: string; text?: string };
+          };
+          if (
+            event.type === "content_block_delta" &&
+            event.delta?.type === "text_delta" &&
+            event.delta.text
+          ) {
+            full += event.delta.text;
+            yield { type: "text", delta: event.delta.text };
+          }
+          continue;
+        }
+
+        // surface file reads and searches so the student sees it working
+        if (msg.type === "assistant") {
+          for (const block of msg.message.content) {
+            if (block.type === "tool_use") {
+              yield {
+                type: "tool",
+                name: block.name,
+                summary: describeTool(
+                  block.name,
+                  block.input as Record<string, unknown>,
+                ),
+              };
+            }
+          }
+          continue;
+        }
+
+        if (msg.type === "result") {
+          sessionId = msg.session_id ?? sessionId;
+          if (msg.subtype === "success") {
+            // if partial streaming produced nothing, fall back to the result
+            if (!full) full = msg.result;
+            yield {
+              type: "done",
+              full,
+              sessionId,
+              costUsd: msg.total_cost_usd,
+            };
+          } else {
+            yield {
+              type: "error",
+              message:
+                "Claude Code could not complete that request. Please try again.",
+            };
+          }
+          return;
+        }
+      }
+
+      // stream ended without a result message
+      yield { type: "done", full, sessionId };
+    } catch (err) {
+      yield { type: "error", message: (err as Error).message };
+    }
+  },
+
+  async generate(req: GenerateRequest): Promise<string> {
+    const runtime = claudeRuntimeStatus();
+    if (!runtime.installed || !runtime.authenticated) {
+      throw new Error(runtime.reason ?? "Claude Code unavailable");
+    }
+
+    let out = "";
+    // a one-shot task, so never resume a chat session into it
+    const stream = await query({
+      prompt: req.prompt,
+      options: { ...optionsFor({ ...req, sessionId: null }) },
+    });
+
+    for await (const msg of stream) {
+      if (msg.type === "result") {
+        if (msg.subtype !== "success") {
+          throw new Error("Claude Code could not complete that request");
+        }
+        out = msg.result;
+      }
+    }
+    return out;
+  },
+};
