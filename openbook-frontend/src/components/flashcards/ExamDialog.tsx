@@ -11,10 +11,12 @@ import { useOpenBookStore } from "@/store/openBookStore";
 import { useUIStore } from "@/store/uiStore";
 import { GraduationCap, CheckCircle2, XCircle, RotateCcw } from "lucide-react";
 import { api } from "@/api/client";
+import { toast } from "sonner";
 
 export function ExamDialog({ openBookId }: { openBookId: string }) {
   const activeDialog = useUIStore((s) => s.activeDialog);
   const setActiveDialog = useUIStore((s) => s.setActiveDialog);
+  const saveExamAttempt = useOpenBookStore((s) => s.saveExamAttempt);
 
   const sessionId =
     activeDialog?.type === "exam" ? activeDialog.sessionId : null;
@@ -38,6 +40,26 @@ export function ExamDialog({ openBookId }: { openBookId: string }) {
   }
 
   const open = activeDialog?.type === "exam";
+
+  const answersById = () =>
+    Object.fromEntries(questions.map((q) => [q.id, q.userAnswer]));
+
+  // half-written answers are kept, so a student can close the exam and
+  // finish it later
+  const handleOpenChange = (o: boolean) => {
+    if (o) return;
+    if (
+      session &&
+      !result &&
+      questions.some(
+        (q, i) => q.userAnswer !== session.questions[i]?.userAnswer,
+      )
+    ) {
+      saveExamAttempt(session.id, { answers: answersById() });
+    }
+    setActiveDialog(null);
+  };
+
   const allAnswered = questions.every((q) => q.userAnswer.trim());
 
   const handleSubmit = async () => {
@@ -53,8 +75,14 @@ export function ExamDialog({ openBookId }: { openBookId: string }) {
         })),
       );
       setResult(data);
+      await saveExamAttempt(session.id, {
+        answers: answersById(),
+        result: data,
+      });
     } catch (err) {
-      console.error(err);
+      toast.error("Failed to mark exam", {
+        description: err instanceof Error ? err.message : "Try again",
+      });
     } finally {
       setIsMarking(false);
     }
@@ -63,6 +91,12 @@ export function ExamDialog({ openBookId }: { openBookId: string }) {
   const handleReset = () => {
     setQuestions(questions.map((q) => ({ ...q, userAnswer: "" })));
     setResult(null);
+    if (session) {
+      saveExamAttempt(session.id, {
+        answers: Object.fromEntries(questions.map((q) => [q.id, ""])),
+        result: null,
+      });
+    }
   };
 
   const color = result
@@ -74,7 +108,7 @@ export function ExamDialog({ openBookId }: { openBookId: string }) {
     : "";
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && setActiveDialog(null)}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       {session && (
         <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
           {result ? (

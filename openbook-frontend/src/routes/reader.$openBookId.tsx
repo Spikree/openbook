@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MessageSquare, FileText, BookOpen } from "lucide-react";
@@ -14,6 +15,14 @@ export const Route = createFileRoute("/reader/$openBookId")({
 function Reader() {
   const { openBookId } = Route.useParams();
   const book = useOpenBookStore((s) => s.openBooks[openBookId]);
+  const loadStudy = useOpenBookStore((s) => s.loadStudy);
+  const bookExists = !!book;
+
+  // chat, flashcards, exams, MCQs and summaries live in the database and are
+  // fetched per book; re-run once the book list arrives on a cold start
+  useEffect(() => {
+    if (bookExists) loadStudy(openBookId);
+  }, [openBookId, bookExists, loadStudy]);
   const activeReaderTab = useUIStore((s) => s.activeReaderTab);
   const setActiveReaderTab = useUIStore((s) => s.setActiveReaderTab);
 

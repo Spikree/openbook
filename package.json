@@ -1,0 +1,83 @@
+{
+  "name": "openbook",
+  "version": "0.1.0",
+  "description": "A privacy-first study assistant for students with learning disabilities",
+  "author": "OpenBook",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/index.cjs",
+  "scripts": {
+    "dev": "node scripts/build.mjs --dev && node scripts/dev.mjs",
+    "build:main": "node scripts/build.mjs",
+    "build:renderer": "npm --prefix openbook-frontend run build",
+    "build": "npm run build:main && npm run build:renderer",
+    "db:generate": "drizzle-kit generate",
+    "start": "npm run build && electron .",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.281",
+    "@hono/node-server": "^2.1.1",
+    "@openai/codex": "^0.155.1",
+    "better-sqlite3": "^13.0.3",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.13.5",
+    "kokoro-js": "^1.2.1",
+    "mammoth": "^1.12.1",
+    "unpdf": "^1.8.1"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24.12.4",
+    "drizzle-kit": "^0.31.10",
+    "electron": "^44.0.0",
+    "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2",
+    "typescript": "~6.0.2"
+  },
+  "build": {
+    "appId": "dev.openbook.app",
+    "productName": "OpenBook",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "drizzle",
+        "to": "drizzle"
+      },
+      {
+        "from": "openbook-frontend/dist",
+        "to": "renderer"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Education"
+    }
+  }
+}

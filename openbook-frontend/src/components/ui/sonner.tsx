@@ -1,4 +1,4 @@
-import { useTheme } from "next-themes";
+import { useResolvedDark } from "@/store/themeStore";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import {
   CircleCheckIcon,
@@ -9,11 +9,13 @@ import {
 } from "lucide-react";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme();
+  // the app's own theme, not next-themes: there is no next-themes provider,
+  // so it always reported "system" and toasts ignored the in-app setting
+  const dark = useResolvedDark();
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={dark ? "dark" : "light"}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
@@ -24,10 +26,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          // the theme variables are bare "H S% L%" triplets; used without
+          // hsl() they are not colours, and the toast came out transparent
+          "--normal-bg": "hsl(var(--popover))",
+          "--normal-text": "hsl(var(--popover-foreground))",
+          "--normal-border": "hsl(var(--border))",
+          // --radius is not defined by this app's theme
+          "--border-radius": "0.75rem",
         } as React.CSSProperties
       }
       toastOptions={{

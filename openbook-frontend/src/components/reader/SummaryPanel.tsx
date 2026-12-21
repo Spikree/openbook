@@ -6,8 +6,7 @@ import {
 } from "@/store/openBookStore";
 import { Button } from "@/components/ui/button";
 import { FileText, Sparkles, Trash2 } from "lucide-react";
-import { api } from "@/api/client";
-import ReactMarkdown from "react-markdown";
+import { Markdown } from "@/components/chat/Markdown";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
 
 interface SummaryPanelProps {
@@ -15,7 +14,7 @@ interface SummaryPanelProps {
 }
 
 export function SummaryPanel({ openBookId }: SummaryPanelProps) {
-  const addSummary = useOpenBookStore((s) => s.addSummary);
+  const generateSummary = useOpenBookStore((s) => s.generateSummary);
   const removeSummary = useOpenBookStore((s) => s.removeSummary);
   const book = useActiveOpenBook();
   const documents = useBookDocuments(openBookId);
@@ -25,23 +24,13 @@ export function SummaryPanel({ openBookId }: SummaryPanelProps) {
 
   if (!book) return null;
 
-  const selectedDocs = documents.filter((d) =>
-    book.selectedDocumentIds.includes(d.id),
-  );
-
   const handleGenerate = async () => {
-    if (selectedDocs.length === 0 || isLoading) return;
+    if (!documents.some((d) => d.included) || isLoading) return;
     setIsLoading(true);
     try {
-      const data = await api.summarise(openBookId, book.selectedDocumentIds);
-      addSummary(openBookId, {
-        id: crypto.randomUUID(),
-        content: data.summary,
-        documentId: selectedDocs[0].id,
-        createdAt: new Date().toISOString(),
-      });
-    } catch (err) {
-      console.error(err);
+      await generateSummary(openBookId);
+    } catch {
+      // store handles toast
     } finally {
       setIsLoading(false);
     }
@@ -51,28 +40,27 @@ export function SummaryPanel({ openBookId }: SummaryPanelProps) {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">
-          {selectedDocs.length} document{selectedDocs.length !== 1 ? "s" : ""}{" "}
-          selected
+          {documents.filter((d) => d.included).length} of {documents.length} files in use
         </p>
         <Button
           size="sm"
           className="gap-2"
           onClick={handleGenerate}
-          disabled={isLoading || selectedDocs.length === 0}
+          disabled={isLoading || !documents.some((d) => d.included)}
         >
           <Sparkles className="w-3.5 h-3.5" />
           {isLoading ? "Generating..." : "Generate Summary"}
         </Button>
       </div>
 
-      {selectedDocs.length === 0 && (
+      {documents.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">
           <FileText className="w-8 h-8 mx-auto mb-2 opacity-20" />
           <p className="text-xs">Select documents in the left panel first</p>
         </div>
       )}
 
-      {summaries.length === 0 && selectedDocs.length > 0 && (
+      {summaries.length === 0 && documents.length > 0 && (
         <div className="text-center py-12 text-muted-foreground">
           <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-20" />
           <p className="text-xs">Click generate to summarise your documents</p>
@@ -99,7 +87,7 @@ export function SummaryPanel({ openBookId }: SummaryPanelProps) {
               </Button>
             </div>
             <div className="prose prose-sm dark:prose-invert max-w-none text-foreground">
-              <ReactMarkdown>{summary.content}</ReactMarkdown>
+              <Markdown>{summary.content}</Markdown>
             </div>
           </div>
         ))}

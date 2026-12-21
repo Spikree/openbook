@@ -6,7 +6,9 @@ import {
   useBookMCQSessions,
   useBookNotes,
 } from "@/store/openBookStore";
+import type { MCQSession } from "@/store/openBookStore";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
+import { useBookDocuments } from "@/store/openBookStore";
 import { useUIStore } from "@/store/uiStore";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -25,18 +27,37 @@ import { NoteEditor } from "@/components/notes/NoteEditor";
 
 type GenerateType = "flashcards" | "exam" | "mcq";
 
+/** Show progress once the student has started answering. */
+const mcqLabel = (questions: MCQSession["questions"]) => {
+  const answered = questions.filter((q) => q.selectedIndex !== null);
+  if (!answered.length) return `MCQ (${questions.length} questions)`;
+  if (answered.length < questions.length)
+    return `MCQ — ${answered.length}/${questions.length} answered`;
+  const correct = answered.filter((q) => q.selectedIndex === q.correctIndex);
+  return `MCQ — ${correct.length}/${questions.length} correct`;
+};
+
+/** History now spans days, so a bare time is ambiguous past today. */
+const formatWhen = (iso: string) => {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === new Date().toDateString()) return time;
+  return `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
+};
+
 export function RightSidebar() {
   const generateFlashcards = useOpenBookStore((s) => s.generateFlashcards);
   const generateExam = useOpenBookStore((s) => s.generateExam);
   const generateMCQ = useOpenBookStore((s) => s.generateMCQ);
   const removeExamSession = useOpenBookStore((s) => s.removeExamSession);
   const removeMCQSession = useOpenBookStore((s) => s.removeMCQSession);
-  const removeFlashcard = useOpenBookStore((s) => s.removeFlashcard);
+  const removeAllFlashcards = useOpenBookStore((s) => s.removeAllFlashcards);
   const deleteNote = useOpenBookStore((s) => s.deleteNote);
   const loadNotes = useOpenBookStore((s) => s.loadNotes);
   const setActiveDialog = useUIStore((s) => s.setActiveDialog);
 
   const activeOpenBook = useActiveOpenBook(); // from URL param
+  const documents = useBookDocuments(activeOpenBook?.id);
   const flashcards = useBookFlashcards(activeOpenBook?.id);
   const examSessions = useBookExamSessions(activeOpenBook?.id);
   const mcqSessions = useBookMCQSessions(activeOpenBook?.id);
@@ -58,7 +79,7 @@ export function RightSidebar() {
     );
   }
 
-  const noDocsSelected = activeOpenBook.selectedDocumentIds.length === 0;
+  const noDocsSelected = !documents.some((d) => d.included);
 
   const handleGenerate = async (type: GenerateType) => {
     if (noDocsSelected || isGenerating) return;
@@ -68,18 +89,11 @@ export function RightSidebar() {
         await generateFlashcards(activeOpenBook.id);
         setActiveDialog({ type: "flashcards" });
       } else if (type === "exam") {
-        await generateExam(activeOpenBook.id);
-        // freshest id arrays straight from the store, post-generate
-        const ids =
-          useOpenBookStore.getState().openBooks[activeOpenBook.id]
-            ?.examSessionIds ?? [];
-        setActiveDialog({ type: "exam", sessionId: ids[ids.length - 1] });
+        const sessionId = await generateExam(activeOpenBook.id);
+        setActiveDialog({ type: "exam", sessionId });
       } else if (type === "mcq") {
-        await generateMCQ(activeOpenBook.id);
-        const ids =
-          useOpenBookStore.getState().openBooks[activeOpenBook.id]
-            ?.mcqSessionIds ?? [];
-        setActiveDialog({ type: "mcq", sessionId: ids[ids.length - 1] });
+        const sessionId = await generateMCQ(activeOpenBook.id);
+        setActiveDialog({ type: "mcq", sessionId });
       }
     } catch {
       // store handles toast
@@ -108,20 +122,23 @@ export function RightSidebar() {
             type: "flashcards" as const,
             id: "flashcards",
             label: `Flashcards (${flashcards.length} cards)`,
-            createdAt: flashcards[0]?.createdAt,
+            // the deck moves up the list whenever cards are added to it
+            createdAt: flashcards[flashcards.length - 1]?.createdAt,
           },
         ]
       : []),
     ...examSessions.map((s) => ({
       type: "exam" as const,
       id: s.id,
-      label: `Exam (${s.questions.length} questions)`,
+      label: s.result
+        ? `Exam — ${s.result.percentage}%`
+        : `Exam (${s.questions.length} questions)`,
       createdAt: s.createdAt,
     })),
     ...mcqSessions.map((s) => ({
       type: "mcq" as const,
       id: s.id,
-      label: `MCQ (${s.questions.length} questions)`,
+      label: mcqLabel(s.questions),
       createdAt: s.createdAt,
     })),
     ...notes.map((n) => ({
@@ -181,7 +198,7 @@ export function RightSidebar() {
 
       <div className="flex-1 p-3 overflow-y-auto">
         <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-          This Session
+          History
         </p>
 
         {allHistory.length === 0 ? (
@@ -217,10 +234,7 @@ export function RightSidebar() {
                         {item.label}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(item.createdAt).toLocaleTimeString([], {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                        {formatWhen(item.createdAt)}
                       </p>
                     </div>
                   </button>
@@ -231,9 +245,7 @@ export function RightSidebar() {
                       else if (item.type === "mcq")
                         removeMCQSession(activeOpenBook.id, item.id);
                       else if (item.type === "flashcards")
-                        flashcards.forEach((f) =>
-                          removeFlashcard(activeOpenBook.id, f.id),
-                        );
+                        removeAllFlashcards(activeOpenBook.id);
                       else if (item.type === "note")
                         deleteNote(activeOpenBook.id, item.id);
                     }}

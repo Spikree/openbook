@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 export function MCQDialog({ openBookId: _openBookId }: { openBookId: string }) {
   const activeDialog = useUIStore((s) => s.activeDialog);
   const setActiveDialog = useUIStore((s) => s.setActiveDialog);
+  const saveMCQSelections = useOpenBookStore((s) => s.saveMCQSelections);
 
   const sessionId =
     activeDialog?.type === "mcq" ? activeDialog.sessionId : null;
@@ -32,22 +33,25 @@ export function MCQDialog({ openBookId: _openBookId }: { openBookId: string }) {
 
   const open = activeDialog?.type === "mcq";
 
+  // each pick is saved as it is made — answers are final once chosen
   const handleSelect = (questionId: string, index: number) => {
+    const question = questions.find((q) => q.id === questionId);
+    if (!question || question.selectedIndex !== null) return;
     setQuestions((prev) =>
       prev.map((q) =>
-        q.id === questionId && q.selectedIndex === null
-          ? { ...q, selectedIndex: index }
-          : q,
+        q.id === questionId ? { ...q, selectedIndex: index } : q,
       ),
     );
+    if (sessionId) saveMCQSelections(sessionId, { [questionId]: index });
   };
 
   const handleReset = () => {
-    if (session) {
-      setQuestions(
-        session.questions.map((q) => ({ ...q, selectedIndex: null })),
-      );
-    }
+    if (!session) return;
+    setQuestions(session.questions.map((q) => ({ ...q, selectedIndex: null })));
+    saveMCQSelections(
+      session.id,
+      Object.fromEntries(session.questions.map((q) => [q.id, null])),
+    );
   };
 
   const score = questions.filter(

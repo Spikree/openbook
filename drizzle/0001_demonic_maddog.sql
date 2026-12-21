@@ -1,0 +1,1 @@
+ALTER TABLE `documents` ADD `mirror_path` text;

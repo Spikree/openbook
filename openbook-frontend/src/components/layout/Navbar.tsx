@@ -8,7 +8,7 @@ import {
   Home,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useTheme } from "@/hooks/useTheme";
+import { useResolvedDark, useThemeStore } from "@/store/themeStore";
 import { useOpenBookStore } from "@/store/openBookStore";
 import { useState } from "react";
 import {
@@ -29,8 +29,22 @@ import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
 
 type DialogView = "choice" | "create";
 
+// The desktop shell hides the native title bar on every platform, so the
+// navbar has to clear the window buttons itself: macOS draws them on the left,
+// Windows/Linux on the right. In a plain browser there is nothing to clear.
+const desktopPlatform = window.openbook?.platform;
+const titlebarPlatformClass =
+  desktopPlatform === "darwin"
+    ? "titlebar-mac"
+    : desktopPlatform
+      ? "titlebar-overlay"
+      : "";
+
 export function Navbar() {
-  const { theme, toggleTheme } = useTheme();
+  const setMode = useThemeStore((s) => s.setMode);
+  const isDark = useResolvedDark();
+  // the quick toggle pins an explicit mode; "System" lives in Settings
+  const toggleTheme = () => setMode(isDark ? "light" : "dark");
 
   const openBooks = useOpenBookStore((s) => s.openBooks);
   const createOpenBook = useOpenBookStore((s) => s.createOpenBook);
@@ -74,7 +88,9 @@ export function Navbar() {
 
   return (
     <>
-      <header className="h-16 flex items-center justify-between px-6 bg-card border-b border-border gap-4">
+      <header
+        className={`titlebar h-16 flex items-center justify-between px-6 bg-card border-b border-border gap-4 ${titlebarPlatformClass}`}
+      >
         <Button
           variant="ghost"
           size="icon"
@@ -130,7 +146,7 @@ export function Navbar() {
         </div>
 
         <Button variant="ghost" size="icon" onClick={toggleTheme}>
-          {theme === "dark" ? (
+          {isDark ? (
             <Sun className="w-4 h-4" />
           ) : (
             <Moon className="w-4 h-4" />
