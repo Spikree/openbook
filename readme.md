@@ -18,7 +18,7 @@ You choose where the AI runs. With Ollama, everything stays on your machine. You
 
 **AI providers**
 - **Ollama**: local and private
-- **Claude Code** and **Codex**: sign in with your own account. They get read-only access to your library.
+- **Claude Code** and **Codex**: sign in with your own account. They run locked inside a private folder that holds only your ticked files.
 - **Custom providers**: OpenRouter, OpenAI, Gemini, Groq, LM Studio, or any other OpenAI-compatible endpoint. API keys are encrypted with your operating system's keychain.
 - Switch models from the picker in the chat box. You can also set the reasoning effort and allow web search per chat.
 

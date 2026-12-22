@@ -3,3 +3,7 @@ dist/
 release/
 *.log
 .DS_Store
+
+# personal notes
+smart-ideas.md
+issues.md
