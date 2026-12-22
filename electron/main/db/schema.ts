@@ -88,10 +88,7 @@ export const documents = sqliteTable(
     kind: text("kind", { enum: ["pdf", "docx", "text"] }).notNull(),
     size: integer("size").notNull().default(0),
     content: text("content").notNull().default(""),
-    /**
-     * Workspace-relative path of the plaintext mirror, for formats an agent
-     * cannot read directly. Null for text files, which are read in place.
-     */
+    /** No longer written: text copies are placed by box.ts from the chunks. */
     mirrorPath: text("mirror_path"),
     /**
      * Unticked in the library panel. Stored as an exclusion rather than a

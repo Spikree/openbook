@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 
 import { getDb, schema } from "../db/index.js";
+import { libraryDirFor, workspaceDirFor } from "../paths.js";
+import { removeBox } from "../services/box.js";
 import { ensureManagedRoot } from "./library.js";
 import {
   serializeDocument,
@@ -93,5 +96,10 @@ openbooksRoute.delete("/:id", async (c) => {
     .returning();
 
   if (!deleted) throw new HTTPException(404, { message: "OpenBook not found" });
+
+  // Its uploads and the agents' folder go too. Linked folders are only
+  // referenced by path, so the student's own files are never touched.
+  await removeBox(workspaceDirFor(deleted.id));
+  await rm(libraryDirFor(deleted.id), { recursive: true, force: true });
   return c.json({ message: "OpenBook deleted" });
 });

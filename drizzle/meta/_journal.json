@@ -29,6 +29,13 @@
       "when": 1790210519838,
       "tag": "0003_persist_study_history",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797890432727,
+      "tag": "0004_reset_agent_sessions",
+      "breakpoints": true
     }
   ]
 }

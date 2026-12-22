@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -124,10 +125,10 @@ export function claudeRuntimeStatus(): RuntimeStatus {
  * vendor directory is globbed rather than mapped from a target triple, which
  * would otherwise need updating whenever a platform package is added.
  */
-function bundledCodexPath(): string | null {
+function codexBinaryIn(resolve: (id: string) => string): string | null {
   const platformPackage = `@openai/codex-${process.platform}-${process.arch}`;
   try {
-    const root = require.resolve(`${platformPackage}/package.json`).replace(
+    const root = resolve(`${platformPackage}/package.json`).replace(
       /package\.json$/,
       "",
     );
@@ -144,7 +145,15 @@ function bundledCodexPath(): string | null {
 }
 
 export function codexExecutablePath(): string | null {
-  return bundledCodexPath() ?? resolveOnPath("codex");
+  const bundled = codexBinaryIn((id) => require.resolve(id));
+  if (bundled) return bundled;
+
+  const found = resolveOnPath("codex");
+  if (!found) return null;
+  // Codex's sandbox re-runs the program it was started as, which fails through
+  // a link; and an npm install is a Node script with the real binary beside it
+  const real = realpathSync(found);
+  return real.endsWith(".js") ? codexBinaryIn(createRequire(real).resolve) : real;
 }
 
 export function codexRuntimeStatus(): RuntimeStatus {

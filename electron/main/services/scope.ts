@@ -4,13 +4,12 @@ import { getDb, schema } from "../db/index.js";
 import type { DocumentRow } from "../db/schema.js";
 
 /**
- * Which files the student has ticked. How strictly this is honoured depends on
- * the provider:
+ * Which files the student has ticked. Every provider is held to it:
  *
  * - Ollama and custom API providers only ever see material we hand them or
- *   that our own tools return, so unticked files are genuinely unreadable.
- * - Claude Code and Codex read the disk themselves, so for them the scope is
- *   an instruction (scopeNote), not an enforcement.
+ *   that our own tools return.
+ * - Claude Code and Codex are locked to a folder that only has the ticked
+ *   files in it (box.ts).
  */
 export interface LibraryScope {
   all: DocumentRow[];

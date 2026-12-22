@@ -17,7 +17,7 @@ import {
 } from "../services/providers/index.js";
 import { sourcePolicy } from "../services/prompts.js";
 import { selectContext } from "../services/retrieval.js";
-import { ensureInstructions } from "../services/workspace.js";
+import { prepareWorkspace } from "../services/workspace.js";
 import {
   serializeExamSession,
   serializeFlashcard,
@@ -37,15 +37,6 @@ interface BaseRequest {
   ollama_model?: string | null;
   /** reasoning effort for models that support it; omitted = runtime default */
   effort?: string | null;
-}
-
-/** Library folders the agent providers are allowed to read, in place. */
-async function readRootsFor(openbookId: string): Promise<string[]> {
-  const rows = await getDb()
-    .select()
-    .from(schema.libraryRoots)
-    .where(eq(schema.libraryRoots.openbookId, openbookId));
-  return rows.map((r) => r.path);
 }
 
 async function sessionIdFor(openbookId: string, provider: string) {
@@ -87,8 +78,9 @@ async function buildRequest(
   { resumable = false, allowWeb = false } = {},
 ): Promise<ProviderRequest> {
   const openbookId = body.openbook_id;
-  // an agent reads its rules from the workspace on every run
-  if (!provider.consumesContext) ensureInstructions(workspaceDirFor(openbookId));
+  if (provider.readsWorkspace) {
+    await prepareWorkspace(openbookId, workspaceDirFor(openbookId));
+  }
   return {
     openbookId,
     model: body.model ?? body.ollama_model ?? null,
@@ -97,7 +89,6 @@ async function buildRequest(
     allowWeb: allowWeb && provider.supportsWeb,
     ollamaUrl: body.ollama_url,
     workspaceDir: workspaceDirFor(openbookId),
-    readRoots: provider.consumesContext ? [] : await readRootsFor(openbookId),
     context: provider.consumesContext
       ? await selectContext(openbookId, query, {
           documentIds: scope.hasExclusions
@@ -124,9 +115,9 @@ function assertHasMaterial(scope: LibraryScope) {
 }
 
 /**
- * Agents read the disk themselves, so the tick state travels as an
- * instruction, along with whether this request may use the internet.
- * Providers fed pre-selected context are already confined to the library.
+ * Unticked files are already out of an agent's reach, but a resumed session
+ * may remember one from earlier, so the tick state is stated as well, along
+ * with whether this request may use the internet.
  */
 const withScope = (
   text: string,
@@ -461,7 +452,6 @@ aiRoute.post("/mark-exam", async (c) => {
     ...base,
     // marking needs only the questions and answers, never the library
     context: "",
-    readRoots: [],
     prompt: `You are marking a student's exam. For each question, compare the student's answer to the model answer and provide:
 1. A score out of 10
 2. Brief encouraging feedback

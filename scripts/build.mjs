@@ -42,6 +42,14 @@ await Promise.all([
     format: "cjs",
     external: ["kokoro-js", "@huggingface/transformers", "onnxruntime-node"],
   }),
+  // Draws PDF pages for the agents, in a worker for the same reason.
+  build({
+    ...shared,
+    entryPoints: ["electron/main/services/pages/worker.ts"],
+    outfile: "dist/main/page-worker.cjs",
+    format: "cjs",
+    external: ["pdfjs-dist", "@napi-rs/canvas"],
+  }),
   // Preload must be CJS: Electron only allows ESM preload with sandbox off.
   build({
     ...shared,

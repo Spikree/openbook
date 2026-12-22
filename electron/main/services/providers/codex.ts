@@ -1,8 +1,14 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
+import { grantTools, TOOL_SERVER, VIEW_PAGE_TOOL } from "../agentTools.js";
+import { SCRATCH_DIR } from "../box.js";
 import { codexModels, codexRuntimeStatus } from "../runtime.js";
-import { promptWithHistory } from "./prompt.js";
+import { disableArgs, lockArgs, lockWorks } from "./codexLock.js";
+import { describePage, promptWithHistory } from "./prompt.js";
 import type {
   AgentEvent,
   ChatRequest,
@@ -37,12 +43,7 @@ type CodexEvent =
 
 /**
  * Global flags, placed before any `resume` subcommand — `exec resume` does not
- * accept -C / -s itself.
- *
- * What is enforced by the sandbox: no writes, no network, no web search.
- * What is NOT: reads. Codex's read-only sandbox can read the whole disk
- * (verified with `codex sandbox`), so staying inside the library relies on the
- * AGENTS.md instructions. Unlike Claude, Codex is not confined to its read roots.
+ * accept -C itself. What its commands may touch is decided by codexLock.ts.
  */
 function baseArgs(req: ProviderRequest): string[] {
   const args = [
@@ -50,8 +51,6 @@ function baseArgs(req: ProviderRequest): string[] {
     "--json",
     "--cd",
     req.workspaceDir,
-    "--sandbox",
-    "read-only",
     // the workspace is not a git repository
     "--skip-git-repo-check",
     // keep the user's own Codex setup (MCP servers, profiles, hooks) out of a
@@ -104,7 +103,18 @@ async function* runCodex({
   const runtime = codexRuntimeStatus();
   if (!runtime.executablePath) throw new Error(runtime.reason);
 
-  const args = baseArgs(req);
+  // a folder per turn, so two turns on one OpenBook cannot disturb each other
+  const scratchDir = join(req.workspaceDir, SCRATCH_DIR, randomUUID());
+  await mkdir(scratchDir, { recursive: true });
+  const tools = grantTools(req.openbookId, req.workspaceDir);
+
+  const args = [
+    ...baseArgs(req),
+    ...lockArgs(runtime.executablePath, req.workspaceDir, scratchDir),
+    ...(await disableArgs(runtime.executablePath)),
+    "-c",
+    `mcp_servers.${TOOL_SERVER}={url="${tools.url}",bearer_token_env_var="OPENBOOK_TOOLS",default_tools_approval_mode="approve"}`,
+  ];
   if (ephemeral) args.push("--ephemeral");
   if (resumeId) args.push("resume", resumeId, "-");
   else args.push("-");
@@ -112,7 +122,12 @@ async function* runCodex({
   const child = spawn(runtime.executablePath, args, {
     cwd: req.workspaceDir,
     stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env, NO_COLOR: "1" },
+    env: {
+      ...process.env,
+      NO_COLOR: "1",
+      TMPDIR: scratchDir,
+      OPENBOOK_TOOLS: tools.token,
+    },
   });
 
   const onAbort = () => child.kill("SIGTERM");
@@ -124,10 +139,18 @@ async function* runCodex({
     if (stderr.length > 8000) stderr = stderr.slice(-8000);
   });
 
-  const exited = new Promise<number | null>((resolve) =>
-    child.on("close", (code) => resolve(code)),
-  );
+  let launchError: Error | undefined;
+  const exited = new Promise<number | null>((resolve) => {
+    // unhandled, a failed launch would bring down the whole app
+    child.on("error", (err) => {
+      launchError = err;
+      resolve(null);
+    });
+    child.on("close", (code) => resolve(code));
+  });
 
+  // likewise if Codex exits before reading the prompt; its exit code says why
+  child.stdin.on("error", () => {});
   child.stdin.end(prompt);
 
   try {
@@ -142,6 +165,7 @@ async function* runCodex({
     }
 
     const code = await exited;
+    if (launchError) throw launchError;
     if (code !== 0 && !req.signal?.aborted) {
       const detail = stderr.trim().split("\n").slice(-3).join(" ");
       throw new Error(detail || `Codex exited with code ${code}`);
@@ -149,33 +173,47 @@ async function* runCodex({
   } finally {
     req.signal?.removeEventListener("abort", onAbort);
     if (child.exitCode === null) child.kill("SIGTERM");
+    tools.revoke();
+    await rm(scratchDir, { recursive: true, force: true });
   }
+}
+
+const UNLOCKED =
+  "OpenBook could not confirm that Codex stays inside your ticked files on this computer, so it is turned off";
+
+/** Why Codex cannot be used right now, or null when it can. */
+async function blocker(): Promise<string | null> {
+  const runtime = codexRuntimeStatus();
+  if (!runtime.installed || !runtime.authenticated || !runtime.executablePath) {
+    return runtime.reason ?? "Codex unavailable";
+  }
+  return (await lockWorks(runtime.executablePath)) ? null : UNLOCKED;
 }
 
 export const codexProvider: LLMProvider = {
   id: "codex",
-  // reads the library itself via shell commands in its sandbox
+  // reads its private folder itself via shell commands in its sandbox
   consumesContext: false,
+  readsWorkspace: true,
   supportsWeb: true,
 
   async status(): Promise<ProviderStatus> {
-    const runtime = codexRuntimeStatus();
+    const reason = await blocker();
     return {
       id: "codex",
       label: "Codex",
-      available: runtime.installed && runtime.authenticated,
-      reason: runtime.reason,
-      note: "Can technically read files outside your library — it is instructed not to",
+      available: !reason,
+      reason: reason ?? undefined,
       badge: "cloud",
       supportsWeb: true,
-      models: runtime.installed ? codexModels() : [],
+      models: codexModels(),
     };
   },
 
   async *streamChat(req: ChatRequest): AsyncGenerator<AgentEvent> {
-    const runtime = codexRuntimeStatus();
-    if (!runtime.installed || !runtime.authenticated) {
-      yield { type: "error", message: runtime.reason ?? "Codex unavailable" };
+    const reason = await blocker();
+    if (reason) {
+      yield { type: "error", message: reason };
       return;
     }
 
@@ -199,6 +237,12 @@ export const codexProvider: LLMProvider = {
             if (event.item.type === "command_execution") {
               const cmd = event.item as Extract<CodexItem, { type: "command_execution" }>;
               yield { type: "tool", ...describeCommand(cmd.command) };
+            } else if (event.item.type === "mcp_tool_call") {
+              const call = event.item as { tool?: string; arguments?: unknown };
+              if (call.tool === VIEW_PAGE_TOOL) {
+                const input = (call.arguments ?? {}) as Record<string, unknown>;
+                yield { type: "tool", name: "ViewPage", summary: describePage(input) };
+              }
             } else if (event.item.type === "web_search") {
               const query = (event.item as { query?: unknown }).query;
               yield {
@@ -239,10 +283,8 @@ export const codexProvider: LLMProvider = {
   },
 
   async generate(req: GenerateRequest): Promise<string> {
-    const runtime = codexRuntimeStatus();
-    if (!runtime.installed || !runtime.authenticated) {
-      throw new Error(runtime.reason ?? "Codex unavailable");
-    }
+    const reason = await blocker();
+    if (reason) throw new Error(reason);
 
     let lastMessage = "";
     // one-shot task: never resume a chat thread, and leave no session behind

@@ -14,3 +14,9 @@ export function promptWithHistory(req: ChatRequest): string {
 
   return `Earlier in this conversation:\n\n${transcript}\n\n---\n\nStudent: ${req.message}`;
 }
+
+/** "week3.pdf, page 4" — for the tool trace, whichever agent asked. */
+export function describePage(input: Record<string, unknown>): string {
+  const name = String(input.file ?? "").split("/").pop();
+  return `${name}, page ${input.page}`;
+}

@@ -46,10 +46,8 @@ export interface ChatMessage {
 export interface ProviderRequest {
   openbookId: string;
   model?: string | null;
-  /** the agent's cwd — holds CLAUDE.md / AGENTS.md / INDEX.md / text mirrors */
+  /** the private folder an agent runs in and is locked to — see box.ts */
   workspaceDir: string;
-  /** library folders the agent may read, in place */
-  readRoots: string[];
   /** pre-selected material, for providers that cannot browse a filesystem */
   context: string;
   /** resumable CLI session for this (openbook, provider), if any */
@@ -81,6 +79,8 @@ export interface LLMProvider {
    * context for them is wasted work.
    */
   consumesContext: boolean;
+  /** Runs inside the OpenBook's private folder, which must be ready first. */
+  readsWorkspace?: boolean;
   /** Has a web search tool it can be granted. Without one, chat is library-only. */
   supportsWeb: boolean;
   status(ollamaUrl?: string | null): Promise<ProviderStatus>;

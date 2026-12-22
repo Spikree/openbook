@@ -1,12 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { stat } from "node:fs/promises";
 import { eq, inArray } from "drizzle-orm";
 
 import { getDb, schema } from "../db/index.js";
+import { boxFiles } from "./box.js";
 import { extractFile } from "./extract.js";
-import { fileIdFor, scanRoots, type LibraryFile } from "./library.js";
-import { mirrorAbsPath, mirrorRelPathFor, writeWorkspace } from "./workspace.js";
+import {
+  assertWithinRoots,
+  fileIdFor,
+  scanRoots,
+  type LibraryFile,
+} from "./library.js";
+import { writeWorkspace } from "./workspace.js";
 
 export interface IndexResult {
   indexed: number;
@@ -19,9 +24,9 @@ export interface IndexResult {
 /**
  * Rescan an OpenBook's roots and bring the index in line with what is on disk.
  *
- * One pass serves both consumers: chunks land in SQLite for Ollama (which
- * cannot browse a filesystem), and PDFs/docx get a plaintext mirror in the
- * agent workspace so Codex — which cannot read PDFs — can still use them.
+ * One pass serves every provider: chunks land in SQLite, where Ollama's context
+ * and the library tools read them, and the agents' text copies are written from
+ * the same rows (see box.ts).
  */
 export async function reindex(
   openbookId: string,
@@ -60,10 +65,6 @@ export async function reindex(
   };
 
   const seen = new Set<string>();
-  // two roots can hold the same relative path; mirrors must not collide
-  const usedMirrors = new Set<string>(
-    existing.map((d) => d.mirrorPath).filter((m): m is string => !!m),
-  );
 
   for (const file of files) {
     seen.add(file.id);
@@ -80,7 +81,7 @@ export async function reindex(
     }
 
     try {
-      await indexOne(file, openbookId, rootIdByPath, workspaceDir, usedMirrors);
+      await indexOne(file, openbookId, rootIdByPath);
       result.indexed++;
     } catch (err) {
       result.failed.push({
@@ -93,12 +94,6 @@ export async function reindex(
   // files deleted or moved on disk since the last scan
   const stale = existing.filter((d) => !seen.has(d.id));
   if (stale.length) {
-    for (const doc of stale) {
-      if (doc.mirrorPath) {
-        rmSync(mirrorAbsPath(workspaceDir, doc.mirrorPath), { force: true });
-        usedMirrors.delete(doc.mirrorPath);
-      }
-    }
     await db
       .delete(schema.documents)
       .where(inArray(schema.documents.id, stale.map((d) => d.id)));
@@ -109,37 +104,59 @@ export async function reindex(
   return result;
 }
 
+/**
+ * Re-read ticked files that were edited since the last scan, so an agent never
+ * gets a new file alongside its old text. Deliberately narrower than reindex:
+ * it adds and removes nothing, so a file the student has not seen in the
+ * library yet is never sent anywhere just because they asked a question.
+ */
+export async function refreshEdited(openbookId: string): Promise<void> {
+  const roots = await getDb()
+    .select()
+    .from(schema.libraryRoots)
+    .where(eq(schema.libraryRoots.openbookId, openbookId));
+  const rootIdByPath = new Map(roots.map((r) => [r.path, r.id]));
+  const pathById = new Map(roots.map((r) => [r.id, r.path]));
+
+  for (const { doc } of await boxFiles(openbookId)) {
+    const now = await stat(doc.absPath).catch(() => null);
+    if (!now) continue; // deleted or unplugged — a rescan's job, not ours
+    if (now.mtime.getTime() === doc.modifiedAt.getTime() && now.size === doc.size) {
+      continue;
+    }
+    try {
+      // the edit may have been a swap for a link that points somewhere else
+      assertWithinRoots(doc.absPath, [...rootIdByPath.keys()]);
+      await indexOne(
+        {
+          id: doc.id,
+          absPath: doc.absPath,
+          relPath: doc.relPath,
+          name: doc.name,
+          kind: doc.kind,
+          size: now.size,
+          modifiedAt: now.mtime,
+          rootPath: pathById.get(doc.rootId) ?? "",
+        },
+        openbookId,
+        rootIdByPath,
+      );
+    } catch (err) {
+      console.warn(`[index] could not refresh ${doc.relPath}:`, (err as Error).message);
+    }
+  }
+}
+
 async function indexOne(
   file: LibraryFile,
   openbookId: string,
   rootIdByPath: Map<string, string>,
-  workspaceDir: string,
-  usedMirrors: Set<string>,
 ): Promise<void> {
   const rootId = rootIdByPath.get(file.rootPath);
   if (!rootId) throw new Error("File is not under a known root");
 
-  const { pages, needsMirror } = await extractFile(file.absPath, file.kind);
+  const pages = await extractFile(file.absPath, file.kind);
   const content = pages.map((p) => p.content).join("\n").trim();
-
-  let mirrorPath: string | null = null;
-  if (needsMirror) {
-    mirrorPath = mirrorRelPathFor(file.relPath);
-    // disambiguate when two roots contribute the same relative path
-    if (usedMirrors.has(mirrorPath)) {
-      mirrorPath = mirrorRelPathFor(`${file.relPath}.${file.id.slice(0, 8)}`);
-    }
-    usedMirrors.add(mirrorPath);
-
-    // page markers are what let an agent cite [file — Page N] from the mirror
-    const body = pages
-      .map((p) => `<!-- page ${p.pageNumber} -->\n${p.content}`)
-      .join("\n\n");
-
-    const abs = mirrorAbsPath(workspaceDir, mirrorPath);
-    mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, `# ${file.relPath}\n\n${body}\n`);
-  }
 
   const db = getDb();
   // better-sqlite3 transactions must be synchronous — all async work is done
@@ -157,7 +174,6 @@ async function indexOne(
         kind: file.kind,
         size: file.size,
         content,
-        mirrorPath,
         modifiedAt: file.modifiedAt,
         indexedAt: new Date(),
       })
@@ -171,8 +187,7 @@ async function indexOne(
           kind: file.kind,
           size: file.size,
           content,
-          mirrorPath,
-          modifiedAt: file.modifiedAt,
+            modifiedAt: file.modifiedAt,
           indexedAt: new Date(),
         },
       })

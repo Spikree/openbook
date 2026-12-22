@@ -183,6 +183,8 @@ export interface ScopePreview {
   byKind: Record<FileKind, number>;
   truncated: boolean;
   skipped: number;
+  /** one file from the folder, for testing how copies of it behave */
+  sample: string | null;
 }
 
 export function previewRoot(rootPath: string): ScopePreview {
@@ -200,6 +202,7 @@ export function previewRoot(rootPath: string): ScopePreview {
     byKind,
     truncated,
     skipped,
+    sample: files[0]?.absPath ?? null,
   };
 }
 

@@ -14,6 +14,7 @@ import { openbooksRoute } from "./routes/openbooks.js";
 import { providersRoute } from "./routes/providers.js";
 import { studyRoute } from "./routes/study.js";
 import { ttsRoute } from "./routes/tts.js";
+import { handleToolRequest, setToolOrigin } from "./services/agentTools.js";
 
 export interface ServerHandle {
   port: number;
@@ -64,6 +65,10 @@ export async function startServer(rendererDir: string): Promise<ServerHandle> {
   app.route("/api/tts", ttsRoute);
   app.route("/api/ai", aiRoute);
   app.route("/api/providers", providersRoute);
+
+  // Codex's PDF page tool. Outside /api because it has its own short-lived
+  // tokens: an agent must never hold the one that opens the whole app.
+  app.all("/mcp", (c) => handleToolRequest(c.req.raw));
 
   // The renderer is served from this same origin so that TanStack Router's
   // history-based routing works — a file:// SPA breaks on deep links.
@@ -148,6 +153,7 @@ export async function startServer(rendererDir: string): Promise<ServerHandle> {
   if (!address || typeof address === "string") {
     throw new Error("Failed to bind loopback server");
   }
+  setToolOrigin(`http://127.0.0.1:${address.port}`);
 
   return {
     port: address.port,

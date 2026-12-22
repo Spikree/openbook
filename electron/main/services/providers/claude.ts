@@ -3,8 +3,13 @@ import type {
   query as QueryFn,
 } from "@anthropic-ai/claude-agent-sdk";
 
+import {
+  createToolServer,
+  TOOL_SERVER,
+  VIEW_PAGE_TOOL,
+} from "../agentTools.js";
 import { claudeRuntimeStatus } from "../runtime.js";
-import { promptWithHistory } from "./prompt.js";
+import { describePage, promptWithHistory } from "./prompt.js";
 
 /**
  * The SDK is ESM. esbuild would turn a normal `import()` in a CJS bundle into
@@ -141,6 +146,9 @@ async function listModels(): Promise<ModelInfo[]> {
  * which only auto-approves. A study assistant has no business writing files or
  * running shell commands, so Bash/Write/Edit simply do not exist for it.
  * Web tools exist only for a request the student allowed the internet on.
+ *
+ * The file tools must never be listed in `allowedTools`: approving them by name
+ * approves them for every path on the computer.
  */
 const READ_ONLY_TOOLS = ["Read", "Grep", "Glob"];
 const WEB_TOOLS = ["WebSearch", "WebFetch"];
@@ -150,14 +158,25 @@ const isEffort = (e: string | null | undefined): e is EffortLevel =>
 
 function optionsFor(req: ProviderRequest) {
   const runtime = claudeRuntimeStatus();
-  const tools = req.allowWeb ? [...READ_ONLY_TOOLS, ...WEB_TOOLS] : READ_ONLY_TOOLS;
+  const web = req.allowWeb ? WEB_TOOLS : [];
   return {
-    // the workspace holds CLAUDE.md, INDEX.md and the text mirrors
+    // the private folder: the ticked files and nothing else
     cwd: req.workspaceDir,
-    // library folders are read in place rather than copied
-    additionalDirectories: req.readRoots,
-    tools,
-    allowedTools: tools,
+    tools: [...READ_ONLY_TOOLS, ...web],
+    allowedTools: [...web, `mcp__${TOOL_SERVER}__${VIEW_PAGE_TOOL}`],
+    // the lock: reads outside cwd are refused, following symlinks, and anything
+    // not approved above is denied rather than waiting on a prompt nobody sees
+    permissionMode: "dontAsk" as const,
+    settings: { permissions: { blockReadsOutsideWorkingDirectories: true } },
+    mcpServers: {
+      [TOOL_SERVER]: {
+        type: "sdk" as const,
+        name: TOOL_SERVER,
+        instance: createToolServer(req.openbookId, req.workspaceDir),
+      },
+    },
+    // without this the student's own claude.ai connectors are offered too
+    strictMcpConfig: true,
     // the runtime downgrades a level the model does not support
     ...(isEffort(req.effort) ? { effort: req.effort } : {}),
     // load CLAUDE.md from the workspace without inheriting the user's own
@@ -184,6 +203,8 @@ function describeTool(name: string, input: Record<string, unknown>): string {
   const file = (input.file_path ?? input.path) as string | undefined;
   const pattern = input.pattern as string | undefined;
 
+  if (name.endsWith(VIEW_PAGE_TOOL) && typeof input.file === "string")
+    return describePage(input);
   if (name === "Read" && file) return file.split("/").slice(-2).join("/");
   if (name === "Grep" && pattern) return `"${pattern}"`;
   if (name === "Glob" && pattern) return pattern;
@@ -201,8 +222,9 @@ function describeTool(name: string, input: Record<string, unknown>): string {
 
 export const claudeProvider: LLMProvider = {
   id: "claude",
-  // reads the library itself via Grep/Glob/Read
+  // reads its private folder itself via Grep/Glob/Read
   consumesContext: false,
+  readsWorkspace: true,
   supportsWeb: true,
 
   async status(): Promise<ProviderStatus> {
@@ -263,7 +285,7 @@ export const claudeProvider: LLMProvider = {
             if (block.type === "tool_use") {
               yield {
                 type: "tool",
-                name: block.name,
+                name: block.name.endsWith(VIEW_PAGE_TOOL) ? "ViewPage" : block.name,
                 summary: describeTool(
                   block.name,
                   block.input as Record<string, unknown>,

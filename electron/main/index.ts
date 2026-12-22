@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { initDb } from "./db/index.js";
 import { paths, resources } from "./paths.js";
 import { startServer, type ServerHandle } from "./server.js";
+import { sharesSpace, tidyBoxes } from "./services/box.js";
 import { previewRoot } from "./services/library.js";
 
 const DEV_SERVER_URL = process.env.OPENBOOK_DEV_SERVER_URL;
@@ -116,7 +117,12 @@ ipcMain.handle("library:pickFolder", async () => {
 
   const path = result.filePaths[0];
   try {
-    return previewRoot(path);
+    const { sample, ...preview } = previewRoot(path);
+    return {
+      ...preview,
+      // agents work from copies; on another drive those take real space
+      copiesTakeSpace: sample ? !(await sharesSpace(sample, paths.workspaces)) : false,
+    };
   } catch (err) {
     return { path, error: (err as Error).message };
   }
@@ -170,6 +176,9 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     initDb(paths.db, resources.migrations);
+    void tidyBoxes(paths.workspaces).catch((err) =>
+      console.warn("[box] tidy failed:", (err as Error).message),
+    );
     server = await startServer(resources.renderer);
     createWindow(server);
 
