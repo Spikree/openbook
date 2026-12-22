@@ -37,12 +37,13 @@ const TOOL_VERB: Record<string, string> = {
   Grep: "Searched",
   Glob: "Listed",
   Run: "Ran",
+  ViewPage: "Looked at",
   WebSearch: "Searched the web for",
   WebFetch: "Opened",
 };
 
 const toolIcon = (name: string) =>
-  name === "Read"
+  name === "Read" || name === "ViewPage"
     ? FileSearch
     : name === "WebSearch" || name === "WebFetch"
       ? Globe

@@ -27,7 +27,6 @@ import {
   Square,
   MinusSquare,
 } from "lucide-react";
-import { useSettingsStore } from "@/store/settingsStore";
 import {
   canPickFolder,
   pickFolder,
@@ -54,7 +53,6 @@ export function LeftSidebar() {
   const reindexLibrary = useOpenBookStore((s) => s.reindexLibrary);
   const removeDocument = useOpenBookStore((s) => s.removeDocument);
   const setDocumentsIncluded = useOpenBookStore((s) => s.setDocumentsIncluded);
-  const provider = useSettingsStore((s) => s.provider);
 
   const activeOpenBook = useActiveOpenBook();
   const documents = useBookDocuments(activeOpenBook?.id);
@@ -68,9 +66,6 @@ export function LeftSidebar() {
   const managedRootId = roots.find((r) => r.kind === "managed")?.id;
   const includedCount = documents.filter((d) => d.included).length;
   const allIncluded = documents.length > 0 && includedCount === documents.length;
-  // Claude Code and Codex read the disk themselves, so unticking is a request
-  // to them rather than a guarantee — say so instead of implying otherwise.
-  const ticksAreAdvisory = provider === "claude" || provider === "codex";
   const linkedRoots = roots.filter((r) => r.kind === "linked");
 
   const handlePickFolder = async () => {
@@ -245,12 +240,6 @@ export function LeftSidebar() {
                 ? "All files used by AI"
                 : `${includedCount} of ${documents.length} files used by AI`}
             </button>
-            {!allIncluded && ticksAreAdvisory && (
-              <p className="text-[10px] leading-snug text-muted-foreground">
-                Claude Code and Codex are told to skip unticked files. Other
-                models cannot see them at all.
-              </p>
-            )}
           </div>
           <Separator />
         </>
@@ -350,6 +339,13 @@ export function LeftSidebar() {
                 <p className="text-xs text-amber-600 dark:text-amber-500">
                   This folder is very large and only part of it will be indexed.
                   A narrower folder will work better.
+                </p>
+              )}
+              {pending.copiesTakeSpace && (
+                <p className="text-xs text-amber-600 dark:text-amber-500">
+                  This folder is on another drive. If you use Claude or Codex,
+                  OpenBook keeps a copy of the ticked files on this computer,
+                  up to {formatBytes(pending.totalBytes)}.
                 </p>
               )}
               <p className="text-xs text-muted-foreground leading-relaxed">

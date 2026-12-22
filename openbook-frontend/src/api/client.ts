@@ -36,6 +36,8 @@ export interface FolderPreview {
   byKind: { pdf: number; docx: number; text: number };
   truncated: boolean;
   skipped: number;
+  /** on another drive: the copies Claude and Codex use take up real space */
+  copiesTakeSpace?: boolean;
   error?: string;
 }
 
