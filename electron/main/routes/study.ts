@@ -187,19 +187,12 @@ studyRoute.get("/:openbookId", async (c) => {
   });
 });
 
-/**
- * Clear the conversation. The agent sessions go too: otherwise Claude/Codex
- * would resume a thread the student can no longer see and answer from it.
- */
+/** Clear the conversation. Ours is the only copy, so this forgets it fully. */
 studyRoute.delete("/:openbookId/messages", async (c) => {
   const id = c.req.param("openbookId");
-  const db = getDb();
-  db.transaction((tx) => {
-    tx.delete(schema.messages).where(eq(schema.messages.openbookId, id)).run();
-    tx.delete(schema.agentSessions)
-      .where(eq(schema.agentSessions.openbookId, id))
-      .run();
-  });
+  await getDb()
+    .delete(schema.messages)
+    .where(eq(schema.messages.openbookId, id));
   return c.json({ message: "Conversation cleared" });
 });
 

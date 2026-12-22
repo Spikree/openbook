@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
@@ -11,10 +11,10 @@ import {
   allProviders,
   getProvider,
   type AgentEvent,
-  type ChatMessage,
   type LLMProvider,
   type ProviderRequest,
 } from "../services/providers/index.js";
+import { recentChat } from "../services/history.js";
 import { sourcePolicy } from "../services/prompts.js";
 import { selectContext } from "../services/retrieval.js";
 import { prepareWorkspace } from "../services/workspace.js";
@@ -39,33 +39,6 @@ interface BaseRequest {
   effort?: string | null;
 }
 
-async function sessionIdFor(openbookId: string, provider: string) {
-  const [row] = await getDb()
-    .select()
-    .from(schema.agentSessions)
-    .where(
-      and(
-        eq(schema.agentSessions.openbookId, openbookId),
-        eq(schema.agentSessions.provider, provider),
-      ),
-    );
-  return row?.sessionId ?? null;
-}
-
-async function rememberSession(
-  openbookId: string,
-  provider: string,
-  sessionId: string,
-) {
-  await getDb()
-    .insert(schema.agentSessions)
-    .values({ openbookId, provider, sessionId, updatedAt: new Date() })
-    .onConflictDoUpdate({
-      target: [schema.agentSessions.openbookId, schema.agentSessions.provider],
-      set: { sessionId, updatedAt: new Date() },
-    });
-}
-
 /**
  * Assemble everything a provider needs. Context is only built for providers
  * that cannot read the library themselves, and only from ticked files.
@@ -75,7 +48,7 @@ async function buildRequest(
   provider: LLMProvider,
   query: string,
   scope: LibraryScope,
-  { resumable = false, allowWeb = false } = {},
+  { allowWeb = false } = {},
 ): Promise<ProviderRequest> {
   const openbookId = body.openbook_id;
   if (provider.readsWorkspace) {
@@ -96,7 +69,6 @@ async function buildRequest(
             : undefined,
         })
       : "",
-    sessionId: resumable ? await sessionIdFor(openbookId, provider.id) : null,
   };
 }
 
@@ -115,9 +87,9 @@ function assertHasMaterial(scope: LibraryScope) {
 }
 
 /**
- * Unticked files are already out of an agent's reach, but a resumed session
- * may remember one from earlier, so the tick state is stated as well, along
- * with whether this request may use the internet.
+ * Unticked files are already out of an agent's reach, but the chat so far may
+ * mention one from earlier, so the tick state is stated as well, along with
+ * whether this request may use the internet.
  */
 const withScope = (
   text: string,
@@ -184,7 +156,6 @@ aiRoute.post("/chat", async (c) => {
       message_id?: string;
       /** the student allowed internet sources for this question */
       allow_web?: boolean;
-      conversation_history?: ChatMessage[];
       images?: string[];
     }
   >();
@@ -193,9 +164,10 @@ aiRoute.post("/chat", async (c) => {
   const scope = await libraryScope(body.openbook_id);
   assertHasMaterial(scope);
   const base = await buildRequest(body, provider, body.message, scope, {
-    resumable: true,
     allowWeb: body.allow_web === true,
   });
+
+  const history = await recentChat(body.openbook_id, body.message_id);
 
   // The question is saved before the model runs, so it survives a failed
   // turn. The renderer supplies the id it already shows the message under;
@@ -229,7 +201,7 @@ aiRoute.post("/chat", async (c) => {
       for await (const event of provider.streamChat({
         ...base,
         message: withScope(body.message, provider, scope, base.allowWeb),
-        history: body.conversation_history ?? [],
+        history,
         images: body.images,
       })) {
         if (event.type === "text") full += event.delta;
@@ -238,13 +210,6 @@ aiRoute.post("/chat", async (c) => {
         }
         if (event.type === "done") {
           full = event.full || full;
-          if (event.sessionId) {
-            await rememberSession(
-              body.openbook_id,
-              provider.id,
-              event.sessionId,
-            );
-          }
           const [reply] = await getDb()
             .insert(schema.messages)
             .values({

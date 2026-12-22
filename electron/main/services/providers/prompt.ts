@@ -1,18 +1,30 @@
-import type { ChatRequest } from "./types.js";
+import type { ChatMessage, ChatRequest } from "./types.js";
+
+/** Enough to find the material again without repeating a long search. */
+const MAX_FILES_NAMED = 10;
 
 /**
- * When there is no resumable CLI session (first turn, or the CLI has since
- * dropped it) the prior conversation has to travel in the prompt instead.
+ * An agent remembers nothing between questions, including the files it read,
+ * so each earlier answer says what was opened to write it.
  */
+function speaker(m: ChatMessage): string {
+  if (m.role === "user") return "Student";
+  const opened = (m.tools ?? [])
+    .filter((t) => (t.name === "Read" || t.name === "ViewPage") && t.summary)
+    .map((t) => t.summary.replace(/\s+/g, " "));
+  const files = [...new Set(opened)].slice(0, MAX_FILES_NAMED);
+  return files.length ? `You (after opening: ${files.join("; ")})` : "You";
+}
+
+/** Claude and Codex take one prompt per run, so the chat travels inside it. */
 export function promptWithHistory(req: ChatRequest): string {
-  if (req.sessionId || !req.history.length) return req.message;
+  if (!req.history.length) return req.message;
 
   const transcript = req.history
-    .slice(-10)
-    .map((m) => `${m.role === "user" ? "Student" : "You"}: ${m.content}`)
+    .map((m) => `${speaker(m)}: ${m.content}`)
     .join("\n\n");
 
-  return `Earlier in this conversation:\n\n${transcript}\n\n---\n\nStudent: ${req.message}`;
+  return `Earlier in this conversation (open a file again if you need what was in it):\n\n${transcript}\n\n---\n\nStudent: ${req.message}`;
 }
 
 /** "week3.pdf, page 4" — for the tool trace, whichever agent asked. */

@@ -151,10 +151,6 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
       image: pendingImage ?? undefined,
     };
 
-    // history snapshot from render — does not include the message we
-    // just added (it goes separately as `message`)
-    const history = messages.map((m) => ({ role: m.role, content: m.content }));
-
     addMessage(openBookId, userMessage);
     const imageToSend = pendingImage;
     setPendingImage(null);
@@ -176,7 +172,6 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
       await api.chat(
         openBookId,
         userMessage.content,
-        history,
         {
           onText: (delta) => setStreamingContent((prev) => prev + delta),
           onTool: (tool) => {

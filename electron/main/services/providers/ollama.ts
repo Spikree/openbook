@@ -63,7 +63,10 @@ export const ollamaProvider: LLMProvider = {
     let full = "";
     try {
       for await (const chunk of ollamaStreamChat(
-        [...req.history, userMessage],
+        [
+          ...req.history.map(({ role, content }) => ({ role, content })),
+          userMessage,
+        ],
         req.context,
         { url: req.ollamaUrl, model: req.model },
       )) {

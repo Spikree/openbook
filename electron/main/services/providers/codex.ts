@@ -41,14 +41,13 @@ type CodexEvent =
   | { type: "item.started" | "item.updated" | "item.completed"; item: CodexItem }
   | { type: "error"; message: string };
 
-/**
- * Global flags, placed before any `resume` subcommand — `exec resume` does not
- * accept -C itself. What its commands may touch is decided by codexLock.ts.
- */
+/** What its commands may touch is decided by codexLock.ts. */
 function baseArgs(req: ProviderRequest): string[] {
   const args = [
     "exec",
     "--json",
+    // save no copy: our database is the only one of the chat; see history.ts
+    "--ephemeral",
     "--cd",
     req.workspaceDir,
     // the workspace is not a git repository
@@ -86,8 +85,6 @@ function describeCommand(command: string): { name: string; summary: string } {
 interface RunOptions {
   req: ProviderRequest;
   prompt: string;
-  resumeId?: string | null;
-  ephemeral?: boolean;
 }
 
 /**
@@ -97,8 +94,6 @@ interface RunOptions {
 async function* runCodex({
   req,
   prompt,
-  resumeId,
-  ephemeral,
 }: RunOptions): AsyncGenerator<CodexEvent> {
   const runtime = codexRuntimeStatus();
   if (!runtime.executablePath) throw new Error(runtime.reason);
@@ -114,10 +109,8 @@ async function* runCodex({
     ...(await disableArgs(runtime.executablePath)),
     "-c",
     `mcp_servers.${TOOL_SERVER}={url="${tools.url}",bearer_token_env_var="OPENBOOK_TOOLS",default_tools_approval_mode="approve"}`,
+    "-", // the prompt comes over stdin
   ];
-  if (ephemeral) args.push("--ephemeral");
-  if (resumeId) args.push("resume", resumeId, "-");
-  else args.push("-");
 
   const child = spawn(runtime.executablePath, args, {
     cwd: req.workspaceDir,
@@ -217,7 +210,6 @@ export const codexProvider: LLMProvider = {
       return;
     }
 
-    let sessionId = req.sessionId ?? undefined;
     // Codex emits whole messages, not token deltas, and may send progress
     // notes before its answer — only the last message is the answer.
     let lastMessage = "";
@@ -226,13 +218,8 @@ export const codexProvider: LLMProvider = {
       for await (const event of runCodex({
         req,
         prompt: promptWithHistory(req),
-        resumeId: req.sessionId,
       })) {
         switch (event.type) {
-          case "thread.started":
-            sessionId = event.thread_id;
-            break;
-
           case "item.started":
             if (event.item.type === "command_execution") {
               const cmd = event.item as Extract<CodexItem, { type: "command_execution" }>;
@@ -269,14 +256,14 @@ export const codexProvider: LLMProvider = {
 
           case "turn.completed":
             if (lastMessage) yield { type: "text", delta: lastMessage };
-            yield { type: "done", full: lastMessage, sessionId };
+            yield { type: "done", full: lastMessage };
             return;
         }
       }
 
       // stream ended without turn.completed
       if (lastMessage) yield { type: "text", delta: lastMessage };
-      yield { type: "done", full: lastMessage, sessionId };
+      yield { type: "done", full: lastMessage };
     } catch (err) {
       yield { type: "error", message: (err as Error).message };
     }
@@ -287,8 +274,7 @@ export const codexProvider: LLMProvider = {
     if (reason) throw new Error(reason);
 
     let lastMessage = "";
-    // one-shot task: never resume a chat thread, and leave no session behind
-    for await (const event of runCodex({ req, prompt: req.prompt, ephemeral: true })) {
+    for await (const event of runCodex({ req, prompt: req.prompt })) {
       if (event.type === "item.completed" && event.item.type === "agent_message") {
         lastMessage = (event.item as { text: string }).text;
       }

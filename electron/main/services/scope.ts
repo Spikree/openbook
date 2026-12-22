@@ -28,8 +28,8 @@ export async function libraryScope(openbookId: string): Promise<LibraryScope> {
 }
 
 /**
- * Stated on every agent turn, not only when files are unticked: a resumed CLI
- * session remembers an earlier, narrower scope and would keep obeying it.
+ * Stated on every agent turn, not only when files are unticked: the chat so
+ * far may show an earlier, narrower scope that the agent would keep obeying.
  */
 export function scopeNote(scope: LibraryScope): string {
   if (!scope.hasExclusions) {

@@ -165,7 +165,6 @@ export type AgentEvent =
   | {
       type: "done";
       full: string;
-      sessionId?: string;
       costUsd?: number;
       /** id the reply was saved under */
       messageId?: string;
@@ -351,7 +350,6 @@ export const api = {
   chat: async (
     openBookId: string,
     message: string,
-    conversationHistory: { role: string; content: string }[],
     handlers: ChatHandlers,
     images?: string[],
     /** the id the renderer shows the question under; the backend saves it as-is */
@@ -366,7 +364,6 @@ export const api = {
         message_id: messageId,
         // the backend ignores this for providers without a search tool
         allow_web: useSettingsStore.getState().allowWeb,
-        conversation_history: conversationHistory,
         images,
         ...getModelConfig(),
       }),

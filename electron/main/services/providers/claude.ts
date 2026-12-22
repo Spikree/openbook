@@ -101,6 +101,7 @@ async function listModels(): Promise<ModelInfo[]> {
       options: {
         settingSources: [],
         tools: [],
+        persistSession: false,
         ...(runtime.executablePath
           ? { pathToClaudeCodeExecutable: runtime.executablePath }
           : {}),
@@ -186,7 +187,8 @@ function optionsFor(req: ProviderRequest) {
     ...(runtime.executablePath
       ? { pathToClaudeCodeExecutable: runtime.executablePath }
       : {}),
-    ...(req.sessionId ? { resume: req.sessionId } : {}),
+    // our database is the only copy of the chat; see history.ts
+    persistSession: false,
     ...(req.signal ? { abortController: toController(req.signal) } : {}),
   };
 }
@@ -248,7 +250,6 @@ export const claudeProvider: LLMProvider = {
     }
 
     let full = "";
-    let sessionId: string | undefined;
 
     try {
       const stream = await query({
@@ -257,11 +258,6 @@ export const claudeProvider: LLMProvider = {
       });
 
       for await (const msg of stream) {
-        if (msg.type === "system" && msg.subtype === "init") {
-          sessionId = msg.session_id;
-          continue;
-        }
-
         // token-level deltas, so text appears as it is generated
         if (msg.type === "stream_event") {
           const event = msg.event as {
@@ -297,14 +293,12 @@ export const claudeProvider: LLMProvider = {
         }
 
         if (msg.type === "result") {
-          sessionId = msg.session_id ?? sessionId;
           if (msg.subtype === "success") {
             // if partial streaming produced nothing, fall back to the result
             if (!full) full = msg.result;
             yield {
               type: "done",
               full,
-              sessionId,
               costUsd: msg.total_cost_usd,
             };
           } else {
@@ -319,7 +313,7 @@ export const claudeProvider: LLMProvider = {
       }
 
       // stream ended without a result message
-      yield { type: "done", full, sessionId };
+      yield { type: "done", full };
     } catch (err) {
       yield { type: "error", message: (err as Error).message };
     }
@@ -332,10 +326,9 @@ export const claudeProvider: LLMProvider = {
     }
 
     let out = "";
-    // a one-shot task, so never resume a chat session into it
     const stream = await query({
       prompt: req.prompt,
-      options: { ...optionsFor({ ...req, sessionId: null }) },
+      options: optionsFor(req),
     });
 
     for await (const msg of stream) {

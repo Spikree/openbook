@@ -2,7 +2,6 @@ import { relations } from "drizzle-orm";
 import {
   index,
   integer,
-  primaryKey,
   real,
   sqliteTable,
   text,
@@ -273,22 +272,6 @@ export const customProviders = sqliteTable("custom_providers", {
     .notNull()
     .$defaultFn(now),
 });
-
-// resumable CLI sessions, one per (openbook, provider). phase 3+.
-export const agentSessions = sqliteTable(
-  "agent_sessions",
-  {
-    openbookId: text("openbook_id")
-      .notNull()
-      .references(() => openbooks.id, { onDelete: "cascade" }),
-    provider: text("provider").notNull(),
-    sessionId: text("session_id").notNull(),
-    updatedAt: integer("updated_at", { mode: "timestamp_ms" })
-      .notNull()
-      .$defaultFn(now),
-  },
-  (t) => [primaryKey({ columns: [t.openbookId, t.provider] })],
-);
 
 export const openbooksRelations = relations(openbooks, ({ many }) => ({
   libraryRoots: many(libraryRoots),

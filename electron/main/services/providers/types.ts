@@ -1,8 +1,10 @@
+import type { ToolActivity } from "../../db/schema.js";
+
 /** Providers emit a typed event stream — agents do more than emit text. */
 export type AgentEvent =
   | { type: "text"; delta: string }
   | { type: "tool"; name: string; summary: string }
-  | { type: "done"; full: string; sessionId?: string; costUsd?: number }
+  | { type: "done"; full: string; costUsd?: number }
   | { type: "error"; message: string };
 
 export type ProviderId = "ollama" | "claude" | "codex" | `custom:${string}`;
@@ -41,6 +43,8 @@ export interface ChatMessage {
   role: string;
   content: string;
   images?: string[];
+  /** files opened or searched to write this answer */
+  tools?: ToolActivity[] | null;
 }
 
 export interface ProviderRequest {
@@ -50,8 +54,6 @@ export interface ProviderRequest {
   workspaceDir: string;
   /** pre-selected material, for providers that cannot browse a filesystem */
   context: string;
-  /** resumable CLI session for this (openbook, provider), if any */
-  sessionId?: string | null;
   signal?: AbortSignal;
   /** Ollama only */
   ollamaUrl?: string | null;
