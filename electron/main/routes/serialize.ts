@@ -9,6 +9,7 @@ import type {
   OpenBookRow,
   SummaryRow,
 } from "../db/schema.js";
+import { canOpenFolder } from "../services/library.js";
 
 /**
  * The renderer reads snake_case (see openBookStore.ts), so drizzle's camelCase
@@ -27,6 +28,7 @@ export const serializeRoot = (r: LibraryRootRow) => ({
   openbook_id: r.openbookId,
   path: r.path,
   kind: r.kind,
+  available: canOpenFolder(r.path),
   added_at: r.addedAt.toISOString(),
 });
 

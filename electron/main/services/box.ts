@@ -132,8 +132,10 @@ export const syncBox = (openbookId: string, workspaceDir: string) =>
 
     for (const file of files) {
       try {
-        await placeCopy(file, workspaceDir, rootPaths);
+        // text first: it comes from the index, so it is there to search even
+        // when the original is on an unplugged drive and cannot be copied
         await placeText(file, workspaceDir);
+        await placeCopy(file, workspaceDir, rootPaths);
       } catch (err) {
         const { code } = err as NodeJS.ErrnoException;
         if (code === "ENOSPC") {

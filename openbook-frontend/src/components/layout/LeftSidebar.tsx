@@ -203,6 +203,13 @@ export function LeftSidebar() {
                     </p>
                     <p className="text-[10px] text-muted-foreground">
                       {count} file{count === 1 ? "" : "s"}
+                      {/* older saved state has no value here, so not `!` */}
+                      {root.available === false && (
+                        <span className="text-amber-600 dark:text-amber-500">
+                          {" "}
+                          · Not connected
+                        </span>
+                      )}
                     </p>
                   </div>
                   <button

@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { readdirSync, realpathSync, statSync } from "node:fs";
+import {
+  opendirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, extname, join, relative, resolve, sep } from "node:path";
 
 /**
@@ -59,6 +66,20 @@ export interface ScanResult {
   /** true when a root hit MAX_FILES_PER_ROOT and was cut short */
   truncated: boolean;
   skipped: number;
+  /** roots (as supplied) that could not be opened, e.g. on an unplugged drive */
+  unreachable: string[];
+  /** folders inside a root that exist but could not be read */
+  unreadable: string[];
+}
+
+/** Whether a folder is there and can be listed right now. */
+export function canOpenFolder(path: string): boolean {
+  try {
+    opendirSync(path).closeSync();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export const fileIdFor = (absPath: string) =>
@@ -80,6 +101,7 @@ function walkRoot(
   realRoot: string,
   originalRoot: string,
   out: LibraryFile[],
+  unreadable: string[],
 ): { truncated: boolean; skipped: number } {
   let skipped = 0;
   let count = 0;
@@ -90,8 +112,11 @@ function walkRoot(
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return false; // unreadable directory — skip rather than fail the scan
+    } catch (err) {
+      // Skip rather than fail the scan. Only a folder that is really gone may
+      // lose its files, so any other error is reported to the caller.
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") unreadable.push(dir);
+      return false;
     }
 
     for (const entry of entries) {
@@ -148,18 +173,26 @@ export function scanRoots(rootPaths: string[]): ScanResult {
   const seen = new Set<string>();
   let truncated = false;
   let skipped = 0;
+  const unreachable: string[] = [];
+  const unreadable: string[] = [];
 
   for (const root of rootPaths) {
     let real: string;
     try {
       real = realpathSync(root);
-      if (!statSync(real).isDirectory()) continue;
     } catch {
-      continue; // linked folder has been moved or deleted
+      unreachable.push(root);
+      continue;
+    }
+    if (!canOpenFolder(real)) {
+      unreachable.push(root);
+      continue;
     }
 
     const found: LibraryFile[] = [];
-    const result = walkRoot(real, root, found);
+    const result = walkRoot(real, root, found, unreadable);
+    // unplugged halfway through: what is missing from `found` proves nothing
+    if (!canOpenFolder(real)) unreachable.push(root);
     truncated ||= result.truncated;
     skipped += result.skipped;
 
@@ -172,7 +205,42 @@ export function scanRoots(rootPaths: string[]): ScanResult {
   }
 
   files.sort((a, b) => a.relPath.localeCompare(b.relPath));
-  return { files, truncated, skipped };
+  return { files, truncated, skipped, unreachable, unreadable };
+}
+
+/**
+ * Save an uploaded file without ever replacing one that is already there: a
+ * different file with the same name becomes "notes (2).pdf". Returns the name
+ * used, and whether this exact file was already there (nothing is written).
+ */
+export function saveWithoutReplacing(
+  dir: string,
+  name: string,
+  bytes: Uint8Array,
+): { name: string; duplicate: boolean } {
+  const ext = extname(name);
+  const stem = name.slice(0, name.length - ext.length);
+
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? name : `${stem} (${n})${ext}`;
+    const target = join(dir, candidate);
+    try {
+      // "wx" fails if the name is taken, by the drive's own idea of "same
+      // name" (macOS ignores case and how accents are encoded)
+      writeFileSync(target, bytes, { flag: "wx" });
+      return { name: candidate, duplicate: false };
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+    }
+    const taken = statSync(target, { throwIfNoEntry: false });
+    if (
+      taken?.isFile() &&
+      taken.size === bytes.byteLength &&
+      readFileSync(target).equals(bytes)
+    ) {
+      return { name: candidate, duplicate: true };
+    }
+  }
 }
 
 /** What the picker shows before a folder is linked. */

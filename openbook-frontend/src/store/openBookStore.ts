@@ -28,6 +28,8 @@ export interface LibraryRoot {
   openBookId: string;
   path: string;
   kind: "managed" | "linked";
+  /** false while the folder cannot be opened, e.g. its drive is unplugged */
+  available: boolean;
   addedAt: string;
 }
 
@@ -227,6 +229,12 @@ interface IndexResult {
   removed: number;
   failed: { relPath: string; reason: string }[];
   truncated: boolean;
+  /** linked folders that could not be opened; their files were kept */
+  unavailable: string[];
+  /** uploads only: saved under a new name because the old one was taken */
+  renamed?: { from: string; to: string }[];
+  /** uploads only: this exact file was already in the library */
+  duplicates?: string[];
 }
 
 /** Surface what a reindex actually did, including the files it could not read. */
@@ -240,7 +248,22 @@ const reportIndex = (
   if (index.removed) parts.push(`${index.removed} removed`);
 
   if (parts.length) toast.success(parts.join(", "));
-  else if (announceNoChanges) toast.success("Library is up to date");
+  else if (announceNoChanges && !index.unavailable.length) {
+    toast.success("Library is up to date");
+  }
+
+  // only on a rescan: the library panel already marks these folders
+  if (announceNoChanges && index.unavailable.length) {
+    toast.warning(
+      `Could not open ${index.unavailable.join(", ")}. The files are still in your library. Reconnect the drive, then rescan.`,
+    );
+  }
+  for (const { from, to } of index.renamed ?? []) {
+    toast.info(`You already had a file called ${from}, so this one was saved as ${to}`);
+  }
+  if (index.duplicates?.length) {
+    toast.info(`Already in your library: ${index.duplicates.join(", ")}`);
+  }
 
   if (index.truncated) {
     toast.warning(
@@ -262,6 +285,7 @@ interface RootPayload {
   id: string;
   path: string;
   kind: "managed" | "linked";
+  available: boolean;
   added_at: string;
 }
 
@@ -400,6 +424,7 @@ const toRoot = (r: RootPayload, openBookId: string): LibraryRoot => ({
   openBookId,
   path: r.path,
   kind: r.kind,
+  available: r.available,
   addedAt: r.added_at,
 });
 

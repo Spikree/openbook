@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
+import { basename, sep } from "node:path";
 import { eq, inArray } from "drizzle-orm";
 
 import { getDb, schema } from "../db/index.js";
@@ -19,6 +20,8 @@ export interface IndexResult {
   removed: number;
   failed: { relPath: string; reason: string }[];
   truncated: boolean;
+  /** names of linked folders that could not be opened; their files are kept */
+  unavailable: string[];
 }
 
 /**
@@ -62,6 +65,7 @@ export async function reindex(
     removed: 0,
     failed: [],
     truncated,
+    unavailable: scan.unreachable.map((path) => basename(path) || path),
   };
 
   const seen = new Set<string>();
@@ -91,8 +95,16 @@ export async function reindex(
     }
   }
 
-  // files deleted or moved on disk since the last scan
-  const stale = existing.filter((d) => !seen.has(d.id));
+  // Files deleted or moved on disk since the last scan. A file we could not
+  // look for is not one of them: dropping it would lose its tick, so files on
+  // an unplugged drive stay until it is back or the folder is unlinked.
+  const unreachable = new Set(scan.unreachable.map((p) => rootIdByPath.get(p)));
+  const stale = existing.filter(
+    (d) =>
+      !seen.has(d.id) &&
+      !unreachable.has(d.rootId) &&
+      !scan.unreadable.some((dir) => d.absPath.startsWith(dir + sep)),
+  );
   if (stale.length) {
     await db
       .delete(schema.documents)

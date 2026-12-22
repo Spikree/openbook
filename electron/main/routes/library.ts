@@ -5,9 +5,7 @@ import {
   mkdirSync,
   statSync,
   unlinkSync,
-  writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
 import { Readable } from "node:stream";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
@@ -17,7 +15,12 @@ import { getDb, schema } from "../db/index.js";
 import { libraryDirFor, workspaceDirFor } from "../paths.js";
 import { reindex } from "../services/indexer.js";
 import { writeWorkspace } from "../services/workspace.js";
-import { assertWithinRoots, kindOf, previewRoot } from "../services/library.js";
+import {
+  assertWithinRoots,
+  kindOf,
+  previewRoot,
+  saveWithoutReplacing,
+} from "../services/library.js";
 import { serializeDocument, serializeRoot } from "./serialize.js";
 
 export const libraryRoute = new Hono();
@@ -27,6 +30,21 @@ const CONTENT_TYPES: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   text: "text/plain; charset=utf-8",
 };
+
+/**
+ * Header values may only hold Latin characters, so the real name goes in
+ * `filename*` (RFC 5987) and `filename` is a plain stand-in.
+ */
+function inlineDisposition(name: string): string {
+  const plain = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+  // through Buffer because encodeURIComponent throws on broken UTF-16, which
+  // Windows allows in file names
+  const encoded = encodeURIComponent(Buffer.from(name).toString()).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `inline; filename="${plain}"; filename*=UTF-8''${encoded}`;
+}
 
 async function rootsOf(openbookId: string) {
   return getDb()
@@ -173,7 +191,10 @@ libraryRoute.post("/:openbookId/reindex", async (c) => {
   return c.json(await reindex(openbookId, workspaceDirFor(openbookId)));
 });
 
-/** Upload copies files into the managed folder, then reindexes. */
+/**
+ * Upload copies files into the managed folder, then reindexes. It never
+ * replaces a file; the response says which were renamed or already there.
+ */
 libraryRoute.post("/:openbookId/upload", async (c) => {
   const openbookId = c.req.param("openbookId");
   const managed = await ensureManagedRoot(openbookId);
@@ -187,6 +208,9 @@ libraryRoute.post("/:openbookId/upload", async (c) => {
     throw new HTTPException(400, { message: "No file provided" });
   }
 
+  const renamed: { from: string; to: string }[] = [];
+  const duplicates: string[] = [];
+
   for (const file of incoming) {
     if (!kindOf(file.name)) {
       throw new HTTPException(400, {
@@ -195,14 +219,19 @@ libraryRoute.post("/:openbookId/upload", async (c) => {
     }
     // never let a crafted filename write outside the managed folder
     const safeName = file.name.replace(/[/\\]/g, "_");
-    writeFileSync(
-      join(managed.path, safeName),
+    const saved = saveWithoutReplacing(
+      managed.path,
+      safeName,
       new Uint8Array(await file.arrayBuffer()),
     );
+    if (saved.duplicate) duplicates.push(saved.name);
+    else if (saved.name !== safeName) {
+      renamed.push({ from: safeName, to: saved.name });
+    }
   }
 
   const result = await reindex(openbookId, workspaceDirFor(openbookId));
-  return c.json(result);
+  return c.json({ ...result, renamed, duplicates });
 });
 
 libraryRoute.get("/file/:documentId", async (c) => {
@@ -228,7 +257,7 @@ libraryRoute.get("/file/:documentId", async (c) => {
     headers: {
       "Content-Type": CONTENT_TYPES[doc.kind] ?? "application/octet-stream",
       "Content-Length": String(statSync(realPath).size),
-      "Content-Disposition": `inline; filename="${doc.name.replace(/"/g, "")}"`,
+      "Content-Disposition": inlineDisposition(doc.name),
     },
   });
 });
