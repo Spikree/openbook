@@ -6,6 +6,7 @@ import { paths, resources } from "./paths.js";
 import { startServer, type ServerHandle } from "./server.js";
 import { sharesSpace, tidyBoxes } from "./services/box.js";
 import { previewRoot } from "./services/library.js";
+import { tidyDownloads } from "./services/updates.js";
 
 const DEV_SERVER_URL = process.env.OPENBOOK_DEV_SERVER_URL;
 
@@ -178,6 +179,9 @@ if (!app.requestSingleInstanceLock()) {
     initDb(paths.db, resources.migrations);
     void tidyBoxes(paths.workspaces).catch((err) =>
       console.warn("[box] tidy failed:", (err as Error).message),
+    );
+    void tidyDownloads().catch((err) =>
+      console.warn("[updates] tidy failed:", (err as Error).message),
     );
     server = await startServer(resources.renderer);
     createWindow(server);

@@ -178,6 +178,23 @@ export interface ChatHandlers {
   onError?: (message: string) => void;
 }
 
+/** Mirrors UpdateStatus in electron/main/services/updates.ts. */
+export interface ProgramUpdate {
+  id: "claude" | "codex";
+  label: string;
+  installed: string | null;
+  latest: string | null;
+  updateAvailable: boolean;
+  /** old enough to be worth mentioning outside settings */
+  tooOld: boolean;
+  sizeBytes: number | null;
+  canGoBack: boolean;
+  state: "idle" | "downloading" | "installing";
+  loadedBytes: number;
+  totalBytes: number | null;
+  error: string | null;
+}
+
 export const api = {
   // OpenBooks
   createOpenBook: async (name: string) => {
@@ -561,6 +578,26 @@ export const api = {
       `${BASE_URL}/ai/providers?ollama_url=${encodeURIComponent(ollamaUrl)}`,
     );
     if (!res.ok) throw new Error("Failed to load providers");
+    return res.json();
+  },
+
+  /** Installed and newest versions of Claude and Codex, and any download. */
+  getUpdates: async (): Promise<{ programs: ProgramUpdate[] }> => {
+    const res = await apiFetch(`${BASE_URL}/providers/updates`);
+    if (!res.ok) throw new Error("Failed to check for updates");
+    return res.json();
+  },
+
+  startUpdate: async (id: ProgramUpdate["id"]): Promise<ProgramUpdate> => {
+    const res = await apiFetch(`${BASE_URL}/providers/updates/${id}`, { method: "POST" });
+    if (!res.ok) throw new Error("Failed to start the update");
+    return res.json();
+  },
+
+  /** Go back to the version that came with OpenBook. */
+  undoUpdate: async (id: ProgramUpdate["id"]): Promise<ProgramUpdate> => {
+    const res = await apiFetch(`${BASE_URL}/providers/updates/${id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error((await res.json()).detail ?? "Failed to go back");
     return res.json();
   },
 

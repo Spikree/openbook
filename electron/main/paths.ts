@@ -21,7 +21,7 @@ export const paths = {
   empty: join(root, "empty"),
   /** downloaded ML models (Kokoro read-aloud voice) */
   models: join(root, "models"),
-  /** downloaded claude / codex binaries — phase 3 */
+  /** newer versions of Claude and Codex, downloaded from Settings */
   runtimes: join(root, "runtimes"),
 };
 

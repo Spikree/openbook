@@ -6,6 +6,8 @@ import {
   type ProviderTestResult,
 } from "@/api/client";
 import { useSettingsStore } from "@/store/settingsStore";
+import { useUpdatesStore } from "@/store/updatesStore";
+import { ProgramUpdateRow } from "./ProgramUpdateRow";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -112,6 +114,12 @@ export function ProvidersSection({ open }: { open: boolean }) {
     };
   }, [open]);
 
+  const refreshUpdates = useUpdatesStore((s) => s.refresh);
+  useEffect(() => {
+    // versions are extra information here, so a failed check stays quiet
+    if (open) refreshUpdates().catch(() => {});
+  }, [open, refreshUpdates]);
+
   const choosePreset = (i: number) => {
     setPresetIndex(i);
     setName(PRESETS[i].name);
@@ -213,6 +221,7 @@ export function ProvidersSection({ open }: { open: boolean }) {
             {!p.available && p.reason && (
               <p className="text-xs text-muted-foreground">{p.reason}</p>
             )}
+            {(p.id === "claude" || p.id === "codex") && <ProgramUpdateRow id={p.id} />}
             {p.id === "ollama" && (
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">Ollama URL</label>

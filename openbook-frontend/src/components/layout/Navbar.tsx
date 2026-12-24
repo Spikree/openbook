@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useResolvedDark, useThemeStore } from "@/store/themeStore";
 import { useOpenBookStore } from "@/store/openBookStore";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +26,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { SettingsSheet } from "@/components/settings/SettingsSheet";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
+import { useOldVersionPrompt } from "@/hooks/useOldVersionPrompt";
 
 type DialogView = "choice" | "create";
 
@@ -54,6 +55,8 @@ export function Navbar() {
   const [view, setView] = useState<DialogView>("choice");
   const [name, setName] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  useOldVersionPrompt(openSettings);
   const navigate = useNavigate();
 
   const handleOpen = () => {

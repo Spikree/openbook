@@ -10,6 +10,13 @@ import {
   forgetModels,
 } from "../services/providers/openaiCompatible.js";
 import { decryptSecret, encryptSecret } from "../services/secrets.js";
+import {
+  allUpdateStatuses,
+  goBackToBuiltIn,
+  isProgramId,
+  startUpdate,
+  updateStatus,
+} from "../services/updates.js";
 
 /**
  * Settings → AI Providers. Keys come in over loopback once and are encrypted
@@ -132,4 +139,33 @@ providersRoute.delete("/custom/:id", async (c) => {
   await getDb().delete(schema.customProviders).where(eq(schema.customProviders.id, row.id));
   forgetModels(row.id);
   return c.json({ ok: true });
+});
+
+// ───────── updating Claude and Codex ─────────
+
+providersRoute.get("/updates", async (c) =>
+  c.json({ programs: await allUpdateStatuses() }),
+);
+
+function programId(id: string) {
+  if (!isProgramId(id)) throw new HTTPException(404, { message: "Unknown program" });
+  return id;
+}
+
+/** Starts the download and returns; poll `/updates` for progress. */
+providersRoute.post("/updates/:id", async (c) => {
+  const id = programId(c.req.param("id"));
+  startUpdate(id);
+  return c.json(await updateStatus(id));
+});
+
+/** Go back to the version that came with OpenBook. */
+providersRoute.delete("/updates/:id", async (c) => {
+  const id = programId(c.req.param("id"));
+  try {
+    await goBackToBuiltIn(id);
+  } catch (err) {
+    throw new HTTPException(409, { message: (err as Error).message });
+  }
+  return c.json(await updateStatus(id));
 });

@@ -80,7 +80,8 @@ function labelFor(id: string): string {
   return `Claude ${family[0].toUpperCase()}${family.slice(1)} ${version.join(".")}`.trim();
 }
 
-let modelCache: ModelInfo[] | null = null;
+/** Per program file, so an updated Claude is asked again. */
+let modelCache: { binary: string | null; models: ModelInfo[] } | null = null;
 
 /**
  * The model list comes from the Claude Code runtime itself, so it follows SDK
@@ -88,8 +89,9 @@ let modelCache: ModelInfo[] | null = null;
  * yields opens a session without starting a turn — no API call is made.
  */
 async function listModels(): Promise<ModelInfo[]> {
-  if (modelCache) return modelCache;
   const runtime = claudeRuntimeStatus();
+  const binary = runtime.executablePath;
+  if (modelCache?.binary === binary) return modelCache.models;
   if (!runtime.installed) return FALLBACK_MODELS;
 
   let release = () => {};
@@ -140,7 +142,7 @@ async function listModels(): Promise<ModelInfo[]> {
           : {}),
       });
     }
-    if (models.length) modelCache = models;
+    if (models.length) modelCache = { binary, models };
     return models.length ? models : FALLBACK_MODELS;
   } catch (err) {
     release();

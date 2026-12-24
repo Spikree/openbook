@@ -16,6 +16,8 @@ interface SettingsStore {
   effortByModel: Record<string, string>;
   // The models can use the file library as well as the internet (only with supported models)
   allowWeb: boolean;
+  /** when the student last said "Not now" to an update; 0 = never */
+  updateSnoozedAt: number;
 
   // ── ollama ──
   ollamaUrl: string;
@@ -39,6 +41,7 @@ interface SettingsStore {
   setModel: (provider: ProviderId, model: string) => void;
   setEffort: (provider: ProviderId, model: string, effort: string | null) => void;
   setAllowWeb: (allow: boolean) => void;
+  snoozeUpdates: () => void;
   setTtsEngine: (engine: "kokoro" | "system") => void;
   setTtsVoice: (voice: string) => void;
   setTtsSpeed: (speed: number) => void;
@@ -59,6 +62,7 @@ export const useSettingsStore = create<SettingsStore>()(
       effortByModel: {},
       // library-only by default, nothing leaves for the open web unasked
       allowWeb: false,
+      updateSnoozedAt: 0,
 
       ollamaUrl: "http://localhost:11434",
       ollamaModel: "",
@@ -90,6 +94,7 @@ export const useSettingsStore = create<SettingsStore>()(
           return { effortByModel: next };
         }),
       setAllowWeb: (allow) => set({ allowWeb: allow }),
+      snoozeUpdates: () => set({ updateSnoozedAt: Date.now() }),
       setTtsEngine: (engine) => set({ ttsEngine: engine }),
       setTtsVoice: (voice) => set({ ttsVoice: voice }),
       setTtsSpeed: (speed) => set({ ttsSpeed: speed }),
