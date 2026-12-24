@@ -1,8 +1,10 @@
+import { mkdir } from "node:fs/promises";
 import type {
   EffortLevel,
   query as QueryFn,
 } from "@anthropic-ai/claude-agent-sdk";
 
+import { paths } from "../../paths.js";
 import {
   createToolServer,
   TOOL_SERVER,
@@ -96,9 +98,14 @@ async function listModels(): Promise<ModelInfo[]> {
   })() as AsyncIterable<never>;
 
   try {
+    await mkdir(paths.empty, { recursive: true });
     const q = await query({
       prompt: idle,
       options: {
+        // Claude looks through the folder it starts in. Without one it gets the
+        // app's own, which is the whole disk when opened from Finder, and macOS
+        // asks the student for access to their music, downloads and so on.
+        cwd: paths.empty,
         settingSources: [],
         tools: [],
         persistSession: false,

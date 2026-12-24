@@ -17,6 +17,8 @@ export const paths = {
   library: join(root, "library"),
   /** per-OpenBook agent working directories */
   workspaces: join(root, "workspaces"),
+  /** kept empty: where to start a program that has no files to work on */
+  empty: join(root, "empty"),
   /** downloaded ML models (Kokoro read-aloud voice) */
   models: join(root, "models"),
   /** downloaded claude / codex binaries — phase 3 */
