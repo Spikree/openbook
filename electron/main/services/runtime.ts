@@ -2,15 +2,22 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /**
  * Where the agent CLIs live and whether they are usable.
  *
- * The Claude Agent SDK ships the Claude Code binary as a platform-specific
- * optional dependency (~206 MB), so in development it resolves itself. A
- * packaged build excludes it and downloads on first use — see the plan doc.
+ * Both ship with the app, as platform-specific optional dependencies of the
+ * Claude Agent SDK and of `@openai/codex`.
  */
+
+/**
+ * A packaged app keeps its files in one archive, app.asar. Electron lets Node
+ * read inside it, so a program there looks present, but the system cannot start
+ * it. electron-builder puts the real files beside it (`asarUnpack`).
+ */
+export const outsideArchive = (path: string) =>
+  path.replace(/([\\/])app\.asar(?=[\\/])/, "$1app.asar.unpacked");
 
 let cachedShellPath: string | null = null;
 
@@ -52,7 +59,9 @@ export function resolveOnPath(binary: string): string | null {
 function bundledClaudePath(): string | null {
   const platformPackage = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}`;
   try {
-    const entry = require.resolve(`${platformPackage}/package.json`);
+    const entry = outsideArchive(
+      require.resolve(`${platformPackage}/package.json`),
+    );
     const binary = join(
       entry.replace(/package\.json$/, ""),
       process.platform === "win32" ? "claude.exe" : "claude",
@@ -128,9 +137,8 @@ export function claudeRuntimeStatus(): RuntimeStatus {
 function codexBinaryIn(resolve: (id: string) => string): string | null {
   const platformPackage = `@openai/codex-${process.platform}-${process.arch}`;
   try {
-    const root = resolve(`${platformPackage}/package.json`).replace(
-      /package\.json$/,
-      "",
+    const root = dirname(
+      outsideArchive(resolve(`${platformPackage}/package.json`)),
     );
     const vendor = join(root, "vendor");
     const binary = process.platform === "win32" ? "codex.exe" : "codex";

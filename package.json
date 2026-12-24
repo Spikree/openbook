@@ -55,6 +55,10 @@
       "dist/**/*",
       "package.json"
     ],
+    "asarUnpack": [
+      "node_modules/@anthropic-ai/claude-agent-sdk-*/**",
+      "node_modules/@openai/codex-*/**"
+    ],
     "extraResources": [
       {
         "from": "drizzle",
