@@ -25,7 +25,7 @@
     "@hono/node-server": "^2.1.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@napi-rs/canvas": "0.1.80",
-    "@openai/codex": "^0.155.1",
+    "@openai/codex": "^0.180.0",
     "better-sqlite3": "^13.0.3",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.13.5",
