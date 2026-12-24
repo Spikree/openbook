@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Volume2,
   Download,
   Check,
   Loader2,
@@ -9,13 +8,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { api, type TtsStatus } from "@/api/client";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useTTS } from "@/hooks/useTTS";
 import { cn } from "@/lib/utils";
 import { trackVoiceDownload } from "@/lib/voiceDownload";
+import { SettingRow, SettingsGroup, Slider } from "./SettingsUI";
 
 const PREVIEW =
   "Hi! This is how your study assistant will sound when it reads an answer to you.";
@@ -99,51 +98,47 @@ export function ReadAloudSection({ open }: { open: boolean }) {
   const state = status?.state;
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Volume2 className="w-4 h-4 text-primary" />
-        <h2 className="text-sm font-semibold text-foreground">Read aloud</h2>
-      </div>
-      <Separator />
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        {(
-          [
-            {
-              id: "kokoro",
-              title: "Natural voice",
-              body: "Kokoro, open source. Runs on this computer — your text never leaves it. One-time download of about 100 MB.",
-            },
-            {
-              id: "system",
-              title: "System voice",
-              body: "Your computer's built-in voice. Works instantly, but sounds robotic.",
-            },
-          ] as const
-        ).map((opt) => (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => setTtsEngine(opt.id)}
-            aria-pressed={ttsEngine === opt.id}
-            className={cn(
-              "text-left rounded-lg border p-3 transition-colors",
-              ttsEngine === opt.id
-                ? "border-primary bg-primary/5"
-                : "border-border hover:bg-muted/50",
-            )}
-          >
-            <p className="text-sm font-medium text-foreground">{opt.title}</p>
-            <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-              {opt.body}
-            </p>
-          </button>
-        ))}
-      </div>
+    <SettingsGroup title="Voice">
+      <SettingRow title="Which voice to use" below>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              {
+                id: "kokoro",
+                title: "Natural voice",
+                body: "Kokoro, open source. Runs on this computer — your text never leaves it. One-time download of about 100 MB.",
+              },
+              {
+                id: "system",
+                title: "System voice",
+                body: "Your computer's built-in voice. Works instantly, but sounds robotic.",
+              },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setTtsEngine(opt.id)}
+              aria-pressed={ttsEngine === opt.id}
+              className={cn(
+                "flex flex-col items-start text-left rounded-lg border p-3 transition-colors",
+                ttsEngine === opt.id
+                  ? "border-primary bg-primary/5"
+                  : "border-border hover:bg-muted/50",
+              )}
+            >
+              <p className="text-sm font-medium text-foreground">{opt.title}</p>
+              <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                {opt.body}
+              </p>
+            </button>
+          ))}
+        </div>
+      </SettingRow>
 
       {ttsEngine === "kokoro" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+        <>
+          <div className="flex items-center justify-between gap-3 p-4">
             <div className="text-xs text-muted-foreground min-w-0">
               {!status && "Checking the voice…"}
               {state === "ready" && (
@@ -195,12 +190,12 @@ export function ReadAloudSection({ open }: { open: boolean }) {
             )}
           </div>
 
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-foreground">Voice</p>
+          <SettingRow title="Speaker" description="Who reads to you">
             <select
               value={ttsVoice}
               onChange={(e) => setTtsVoice(e.target.value)}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              aria-label="Speaker"
+              className="w-[236px] shrink-0 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
               {(status?.voices ?? []).map((v) => (
                 <option key={v.id} value={v.id}>
@@ -210,39 +205,37 @@ export function ReadAloudSection({ open }: { open: boolean }) {
               {/* keep the saved choice selectable before the list loads */}
               {!status && <option value={ttsVoice}>{ttsVoice}</option>}
             </select>
-          </div>
-        </div>
+          </SettingRow>
+        </>
       )}
 
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-medium text-foreground">Speed</p>
-          <span className="text-xs text-muted-foreground">{ttsSpeed.toFixed(2)}×</span>
-        </div>
-        <input
-          type="range"
+      <SettingRow title="Speed" description="How fast it reads">
+        <Slider
+          label="Reading speed"
           min={0.6}
           max={1.4}
           step={0.05}
           value={ttsSpeed}
-          onChange={(e) => setTtsSpeed(Number(e.target.value))}
-          className="w-full accent-primary"
+          display={`${ttsSpeed.toFixed(2)}×`}
+          onChange={setTtsSpeed}
         />
-        <div className="flex justify-between text-xs text-muted-foreground">
-          <span>Slower</span>
-          <span>Faster</span>
-        </div>
-      </div>
+      </SettingRow>
 
-      <Button
-        variant="outline"
-        size="sm"
-        className="gap-2"
-        onClick={() => (isSpeaking ? stop() : speak(PREVIEW))}
-      >
-        {isSpeaking ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-        {isSpeaking ? "Stop" : "Preview"}
-      </Button>
-    </section>
+      <SettingRow title="Try it" description="Hear a short example">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-2 shrink-0"
+          onClick={() => (isSpeaking ? stop() : speak(PREVIEW))}
+        >
+          {isSpeaking ? (
+            <Square className="w-3.5 h-3.5" />
+          ) : (
+            <Play className="w-3.5 h-3.5" />
+          )}
+          {isSpeaking ? "Stop" : "Preview"}
+        </Button>
+      </SettingRow>
+    </SettingsGroup>
   );
 }

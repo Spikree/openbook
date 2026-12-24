@@ -8,10 +8,9 @@ import {
 import { useSettingsStore } from "@/store/settingsStore";
 import { useUpdatesStore } from "@/store/updatesStore";
 import { ProgramUpdateRow } from "./ProgramUpdateRow";
+import { SettingsGroup } from "./SettingsUI";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import {
-  Bot,
   CheckCircle2,
   Cloud,
   HardDrive,
@@ -186,18 +185,17 @@ export function ProvidersSection({ open }: { open: boolean }) {
   const preset = PRESETS[presetIndex];
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Bot className="w-4 h-4 text-primary" />
-        <h2 className="text-sm font-semibold text-foreground">AI Providers</h2>
-        {loading && <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />}
-      </div>
-      <Separator />
-
-      {/* built-in providers */}
-      <div className="space-y-2">
+    <>
+      <SettingsGroup
+        title="Built in"
+        aside={
+          loading && (
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
+          )
+        }
+      >
         {builtIns.map((p) => (
-          <div key={p.id} className="rounded-lg border border-border p-3 space-y-2">
+          <div key={p.id} className="p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {p.badge === "local" ? (
@@ -235,13 +233,11 @@ export function ProvidersSection({ open }: { open: boolean }) {
             )}
           </div>
         ))}
-      </div>
+      </SettingsGroup>
 
-      {/* user-added endpoints */}
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-foreground">Your providers</p>
+      <SettingsGroup title="Your providers">
         {custom.length === 0 && !adding && (
-          <p className="text-xs text-muted-foreground">
+          <p className="p-4 text-xs text-muted-foreground">
             Connect OpenRouter, OpenAI, Gemini, Groq, LM Studio or any other
             OpenAI-compatible service to use its models here.
           </p>
@@ -249,7 +245,7 @@ export function ProvidersSection({ open }: { open: boolean }) {
         {custom.map((p) => (
           <div
             key={p.id}
-            className="flex items-center gap-3 rounded-lg border border-border p-3"
+            className="flex items-center gap-3 p-4"
           >
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium truncate">{p.name}</p>
@@ -272,12 +268,14 @@ export function ProvidersSection({ open }: { open: boolean }) {
         ))}
 
         {!adding ? (
-          <Button size="sm" variant="outline" className="gap-2" onClick={() => setAdding(true)}>
-            <Plus className="w-3.5 h-3.5" />
-            Add provider
-          </Button>
+          <div className="p-4">
+            <Button size="sm" variant="outline" className="gap-2" onClick={() => setAdding(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              Add provider
+            </Button>
+          </div>
         ) : (
-          <div className="rounded-lg border border-border p-3 space-y-3">
+          <div className="p-4 space-y-3">
             <div className="space-y-1">
               <label className="text-xs text-muted-foreground">Service</label>
               <select
@@ -358,13 +356,13 @@ export function ProvidersSection({ open }: { open: boolean }) {
             </div>
           </div>
         )}
-      </div>
+      </SettingsGroup>
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="px-1 text-xs text-muted-foreground">
         Cloud providers send the files a model reads to that company. Models
         from your own providers can only read ticked files, through
         OpenBook&apos;s read-only search tools.
       </p>
-    </section>
+    </>
   );
 }

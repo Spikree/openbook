@@ -28,7 +28,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useNavigate } from "@tanstack/react-router";
-import { SettingsSheet } from "@/components/settings/SettingsSheet";
+import {
+  SettingsSheet,
+  type SettingsSectionId,
+} from "@/components/settings/SettingsSheet";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
 import { useOldVersionPrompt } from "@/hooks/useOldVersionPrompt";
 import { shortcutLabel, useShortcuts } from "@/hooks/useShortcuts";
@@ -71,8 +74,15 @@ export function Navbar() {
   const [view, setView] = useState<DialogView>("choice");
   const [name, setName] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSectionId>("appearance");
   const openSettings = useCallback(() => setSettingsOpen(true), []);
-  useOldVersionPrompt(openSettings);
+  // updates are listed with the providers
+  const openUpdates = useCallback(() => {
+    setSettingsSection("providers");
+    setSettingsOpen(true);
+  }, []);
+  useOldVersionPrompt(openUpdates);
   const navigate = useNavigate();
 
   const handleOpen = () => {
@@ -224,7 +234,12 @@ export function Navbar() {
         )}
       </header>
 
-      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsSheet
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        section={settingsSection}
+        onSectionChange={setSettingsSection}
+      />
 
       <Dialog open={dialogOpen} onOpenChange={handleClose}>
         <DialogContent className="!bg-card sm:max-w-md border border-border">

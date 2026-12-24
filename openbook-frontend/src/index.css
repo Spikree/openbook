@@ -355,7 +355,9 @@
 .titlebar a,
 .titlebar input,
 .titlebar [role="button"],
-.titlebar [role="combobox"] {
+.titlebar [role="combobox"],
+/* a tall window can sit over the title bar, which would swallow its clicks */
+[role="dialog"] {
   -webkit-app-region: no-drag;
 }
 /* clears the red/yellow/green buttons */

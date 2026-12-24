@@ -1,5 +1,4 @@
-import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
-import { Separator } from "@/components/ui/separator";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
 import {
   THEMES,
   useResolvedDark,
@@ -7,6 +6,7 @@ import {
   type ThemeMode,
 } from "@/store/themeStore";
 import { cn } from "@/lib/utils";
+import { SettingRow, SettingsGroup } from "./SettingsUI";
 
 const MODES: { id: ThemeMode; label: string; Icon: typeof Sun }[] = [
   { id: "light", label: "Light", Icon: Sun },
@@ -26,19 +26,19 @@ export function AppearanceSection() {
   const isDark = useResolvedDark();
 
   return (
-    <section className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Palette className="w-4 h-4 text-primary" />
-        <h2 className="text-sm font-semibold text-foreground">Appearance</h2>
-      </div>
-      <Separator />
-
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-foreground">Mode</p>
+    <SettingsGroup title="Colours">
+      <SettingRow
+        title="Mode"
+        description={
+          mode === "system"
+            ? `Follows your computer, currently ${isDark ? "dark" : "light"}`
+            : "Light, dark, or the same as your computer"
+        }
+      >
         <div
           role="radiogroup"
           aria-label="Colour mode"
-          className="inline-flex rounded-lg border border-border p-0.5 bg-muted/50"
+          className="inline-flex shrink-0 rounded-lg border border-border p-0.5 bg-muted/50"
         >
           {MODES.map(({ id, label, Icon }) => (
             <button
@@ -58,15 +58,13 @@ export function AppearanceSection() {
             </button>
           ))}
         </div>
-        {mode === "system" && (
-          <p className="text-[11px] text-muted-foreground">
-            Follows your computer — currently {isDark ? "dark" : "light"}.
-          </p>
-        )}
-      </div>
+      </SettingRow>
 
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-foreground">Theme</p>
+      <SettingRow
+        title="Theme"
+        description="High contrast mode, in Accessibility, replaces the theme while it is on."
+        below
+      >
         <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2">
           {THEMES.map((t) => {
             const [bg, card, primary, muted] = isDark
@@ -109,11 +107,7 @@ export function AppearanceSection() {
             );
           })}
         </div>
-        <p className="text-[11px] text-muted-foreground">
-          High contrast
-          mode (below) overrides the theme.
-        </p>
-      </div>
-    </section>
+      </SettingRow>
+    </SettingsGroup>
   );
 }

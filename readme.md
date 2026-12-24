@@ -38,7 +38,7 @@ OpenBook is a desktop app built with Electron. You don't need Docker, Python or 
 - At least one AI provider:
   - [Ollama](https://ollama.com) running locally, with a model pulled, e.g. `ollama pull gemma4:e2b`
   - Claude Code or Codex, installed and signed in with your Claude or ChatGPT account
-  - An API key for any OpenAI-compatible provider, added in Settings → Providers
+  - An API key for any OpenAI-compatible provider, added in Settings → AI providers
 
 ### Development
 

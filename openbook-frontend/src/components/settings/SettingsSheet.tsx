@@ -1,217 +1,101 @@
+import { Accessibility, Bot, Heart, Palette, Volume2, XIcon } from "lucide-react";
+import { Tabs } from "radix-ui";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
-  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useSettingsStore } from "@/store/settingsStore";
-import { Separator } from "@/components/ui/separator";
-import { Button } from "@/components/ui/button";
+import { AccessibilitySection } from "./AccessibilitySection";
 import { AppearanceSection } from "./AppearanceSection";
 import { ProvidersSection } from "./ProvidersSection";
 import { ReadAloudSection } from "./ReadAloudSection";
-import {
-  Accessibility,
-  BookOpen,
-  Heart,
-  ExternalLink,
-} from "lucide-react";
+import { SupportSection } from "./SupportSection";
+
+const SECTIONS = [
+  { id: "appearance", label: "Appearance", Icon: Palette, Section: AppearanceSection },
+  { id: "accessibility", label: "Accessibility", Icon: Accessibility, Section: AccessibilitySection },
+  { id: "providers", label: "AI providers", Icon: Bot, Section: ProvidersSection },
+  { id: "read-aloud", label: "Read aloud", Icon: Volume2, Section: ReadAloudSection },
+  { id: "support", label: "Support", Icon: Heart, Section: SupportSection },
+] as const;
+
+export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
 
 interface SettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  section: SettingsSectionId;
+  onSectionChange: (section: SettingsSectionId) => void;
 }
 
-export function SettingsSheet({ open, onOpenChange }: SettingsDialogProps) {
-  const {
-    dyslexiaFont,
-    fontSize,
-    lineHeight,
-    highContrast,
-    readingRuler,
-    toggleDyslexiaFont,
-    setFontSize,
-    setLineHeight,
-    toggleHighContrast,
-    toggleReadingRuler,
-  } = useSettingsStore();
-
+export function SettingsSheet({
+  open,
+  onOpenChange,
+  section,
+  onSectionChange,
+}: SettingsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
-        </DialogHeader>
-
-        <div className="space-y-8 pb-4">
-          <AppearanceSection />
-
-          <ProvidersSection open={open} />
-
-          <ReadAloudSection open={open} />
-
-          {/* Accessibility */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Accessibility className="w-4 h-4 text-primary" />
-              <h2 className="text-sm font-semibold text-foreground">
-                Accessibility
-              </h2>
-            </div>
-            <Separator />
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    Dyslexia-friendly font
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Uses OpenDyslexic font
-                  </p>
-                </div>
-                <button
-                  onClick={toggleDyslexiaFont}
-                  className={`relative w-10 h-5 rounded-full transition-colors ${dyslexiaFont ? "bg-primary" : "bg-muted"}`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${dyslexiaFont ? "translate-x-5" : "translate-x-0"}`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    High contrast mode
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Increases contrast for readability
-                  </p>
-                </div>
-                <button
-                  onClick={toggleHighContrast}
-                  className={`relative w-10 h-5 rounded-full transition-colors ${highContrast ? "bg-primary" : "bg-muted"}`}
-                >
-                  <span
-                    className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${highContrast ? "translate-x-5" : "translate-x-0"}`}
-                  />
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium text-foreground">
-                    Font size
-                  </p>
-                  <span className="text-xs text-muted-foreground">
-                    {fontSize}px
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={12}
-                  max={24}
-                  value={fontSize}
-                  onChange={(e) => setFontSize(Number(e.target.value))}
-                  className="w-full accent-primary"
-                />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>12px</span>
-                  <span>24px</span>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium text-foreground">
-                    Line height
-                  </p>
-                  <span className="text-xs text-muted-foreground">
-                    {lineHeight}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={1.2}
-                  max={2.4}
-                  step={0.1}
-                  value={lineHeight}
-                  onChange={(e) => setLineHeight(Number(e.target.value))}
-                  className="w-full accent-primary"
-                />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>Compact</span>
-                  <span>Spacious</span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Reading Ruler */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-primary" />
-              <h2 className="text-sm font-semibold text-foreground">
-                Reading Ruler
-              </h2>
-            </div>
-            <Separator />
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  Enable reading ruler
-                </p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Highlights the current line
-                </p>
-              </div>
-              <button
-                onClick={toggleReadingRuler}
-                className={`relative w-10 h-5 rounded-full transition-colors ${readingRuler ? "bg-primary" : "bg-muted"}`}
+      {/* sized in px, so it holds still while the font size is being changed */}
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="block p-0 overflow-hidden border border-border w-[calc(100vw-64px)] max-w-[1000px] sm:max-w-[1000px] h-[min(720px,calc(100vh-64px))]"
+      >
+        <Tabs.Root
+          orientation="vertical"
+          value={section}
+          onValueChange={(id) => onSectionChange(id as SettingsSectionId)}
+          className="flex h-full"
+        >
+          <Tabs.List
+            aria-label="Settings sections"
+            className="w-max min-w-[220px] shrink-0 overflow-y-auto border-r border-border bg-muted/50 p-3 space-y-1"
+          >
+            {SECTIONS.map(({ id, label, Icon }) => (
+              <Tabs.Trigger
+                key={id}
+                value={id}
+                className="group w-full flex items-center gap-3 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=active]:bg-primary/20 data-[state=active]:font-medium data-[state=active]:text-foreground"
               >
-                <span
-                  className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${readingRuler ? "translate-x-5" : "translate-x-0"}`}
-                />
-              </button>
-            </div>
-          </section>
+                <Icon className="w-4 h-4 shrink-0 group-data-[state=active]:text-primary" />
+                {label}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
 
-          {/* Support */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Heart className="w-4 h-4 text-primary" />
-              <h2 className="text-sm font-semibold text-foreground">
-                Support the Developer
-              </h2>
-            </div>
-            <Separator />
-            <div className="rounded-lg border border-border bg-card p-4 space-y-4 text-center">
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                OpenBook is free and open source. If it helps you, consider
-                supporting its development.
-              </p>
-              <div className="flex justify-center gap-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="gap-2"
-                  onClick={() => window.open("https://github.com", "_blank")}
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Star on GitHub
+          <div className="flex-1 min-w-0 flex flex-col">
+            <div className="shrink-0 flex items-center justify-between border-b border-border py-3 pl-6 pr-3">
+              <DialogTitle className="flex items-center gap-2 text-sm">
+                <span className="font-normal text-muted-foreground">Settings</span>
+                <span className="font-normal text-muted-foreground">/</span>
+                {SECTIONS.find((s) => s.id === section)?.label}
+              </DialogTitle>
+              <DialogClose asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Close settings">
+                  <XIcon />
                 </Button>
-                <Button
-                  size="sm"
-                  className="gap-2"
-                  onClick={() => window.open("https://ko-fi.com", "_blank")}
-                >
-                  <Heart className="w-3.5 h-3.5" />
-                  Buy me a coffee
-                </Button>
-              </div>
+              </DialogClose>
             </div>
-          </section>
-        </div>
+
+            {/* all stay mounted, so switching never loses a half-filled form */}
+            {SECTIONS.map(({ id, Section }) => (
+              <Tabs.Content
+                key={id}
+                value={id}
+                forceMount
+                tabIndex={-1}
+                className="flex-1 min-h-0 overflow-y-auto focus:outline-none data-[state=inactive]:hidden"
+              >
+                <div className="max-w-[680px] mx-auto p-6 space-y-8">
+                  <Section open={open} />
+                </div>
+              </Tabs.Content>
+            ))}
+          </div>
+        </Tabs.Root>
       </DialogContent>
     </Dialog>
   );

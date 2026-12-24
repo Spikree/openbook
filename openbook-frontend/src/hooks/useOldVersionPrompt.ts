@@ -9,7 +9,7 @@ const ASK_AGAIN_MS = 30 * 24 * 60 * 60_000;
  * Once per launch, mention it if the AI the student uses is on a very old
  * version. "Not now" is respected for a month.
  */
-export function useOldVersionPrompt(openSettings: () => void) {
+export function useOldVersionPrompt(openUpdates: () => void) {
   useEffect(() => {
     let cancelled = false;
     const { refresh } = useUpdatesStore.getState();
@@ -25,7 +25,7 @@ export function useOldVersionPrompt(openSettings: () => void) {
           id: "old-version",
           description: "Updating may add new models.",
           duration: Infinity,
-          action: { label: "See update", onClick: openSettings },
+          action: { label: "See update", onClick: openUpdates },
           cancel: { label: "Not now", onClick: snoozeUpdates },
         });
       })
@@ -35,5 +35,5 @@ export function useOldVersionPrompt(openSettings: () => void) {
     return () => {
       cancelled = true;
     };
-  }, [openSettings]);
+  }, [openUpdates]);
 }
