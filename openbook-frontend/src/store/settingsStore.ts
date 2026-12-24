@@ -55,7 +55,7 @@ export const useSettingsStore = create<SettingsStore>()(
   persist(
     (set) => ({
       provider: "claude",
-      modelByProvider: { claude: "claude-sonnet-5" },
+      modelByProvider: { claude: "claude-sonnet-5-6" },
       effortByModel: {},
       // library-only by default, nothing leaves for the open web unasked
       allowWeb: false,

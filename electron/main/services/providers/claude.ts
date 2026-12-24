@@ -52,22 +52,22 @@ const retentionNotice = (id: string) =>
 
 /**
  * Used only when the runtime cannot be asked (not installed, or the probe
- * failed). A snapshot of what Agent SDK 0.3.281 reported on 2026-09-24 — the
+ * failed). A snapshot of what Agent SDK 0.3.357 reported on 2026-12-24 — the
  * live list can differ by account, which is why it is normally asked for.
  */
 const FALLBACK_MODELS: ModelInfo[] = [
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5", efforts: EFFORTS },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", efforts: EFFORTS },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", efforts: EFFORTS },
   {
-    id: "claude-fable-5-1[1m]",
-    label: "Claude Fable 5.1",
+    id: "claude-fable-5-2",
+    label: "Claude Fable 5.2",
     efforts: EFFORTS,
-    dataNotice: retentionNotice("claude-fable-5-1"),
+    dataNotice: retentionNotice("claude-fable-5-2"),
   },
-  { id: "claude-sonnet-5", label: "Claude Sonnet 5", efforts: EFFORTS },
-  { id: "claude-haiku-4-5-20251001", label: "Claude Haiku 4.5" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", efforts: EFFORTS },
 ];
 
-const DEFAULT_MODEL = "claude-sonnet-5";
+const DEFAULT_MODEL = "claude-sonnet-5-6";
 
 /** "claude-opus-5-5" → "Claude Opus 5.5"; drops date and context suffixes. */
 function labelFor(id: string): string {
@@ -176,6 +176,8 @@ function optionsFor(req: ProviderRequest) {
     // not approved above is denied rather than waiting on a prompt nobody sees
     permissionMode: "dontAsk" as const,
     settings: { permissions: { blockReadsOutsideWorkingDirectories: true } },
+    // the way every version understands, so an older Claude cannot miss the lock
+    settingsDelivery: "argv" as const,
     mcpServers: {
       [TOOL_SERVER]: {
         type: "sdk" as const,

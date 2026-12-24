@@ -21,7 +21,7 @@
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.281",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.357",
     "@hono/node-server": "^2.1.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@napi-rs/canvas": "0.1.80",
