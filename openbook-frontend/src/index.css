@@ -360,9 +360,9 @@
 [role="dialog"] {
   -webkit-app-region: no-drag;
 }
-/* clears the red/yellow/green buttons */
+/* clears the red/yellow/green buttons, which end at 80px */
 .titlebar-mac {
-  padding-left: 84px;
+  padding-left: 96px;
 }
 /*
   Windows/Linux: the minimise/maximise/close buttons are drawn over the right

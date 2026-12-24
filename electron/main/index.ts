@@ -10,7 +10,7 @@ import { tidyDownloads } from "./services/updates.js";
 
 const DEV_SERVER_URL = process.env.OPENBOOK_DEV_SERVER_URL;
 
-/** Must match the navbar's h-16. */
+/** Must match the navbar's height. */
 const TITLE_BAR_HEIGHT = 64;
 
 let server: ServerHandle | null = null;
@@ -36,7 +36,7 @@ function createWindow(handle: ServerHandle) {
     // the Window Controls Overlay, recoloured to match the theme over IPC.
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
     ...(process.platform === "darwin"
-      ? { trafficLightPosition: { x: 20, y: 26 } }
+      ? { trafficLightPosition: { x: 20, y: 25 } }
       : {
           titleBarOverlay: {
             height: TITLE_BAR_HEIGHT,

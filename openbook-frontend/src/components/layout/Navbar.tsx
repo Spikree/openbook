@@ -135,8 +135,9 @@ export function Navbar() {
 
   return (
     <>
+      {/* in px, not rem: the window buttons don't move with the font size */}
       <header
-        className={`titlebar h-16 flex items-center justify-between px-6 bg-card border-b border-border gap-4 ${titlebarPlatformClass}`}
+        className={`titlebar h-[64px] shrink-0 flex items-center justify-between px-6 bg-card border-b border-border gap-4 ${titlebarPlatformClass}`}
       >
         {activeOpenBook && (
           <Button
@@ -172,11 +173,11 @@ export function Navbar() {
         </Button>
 
         {/* Center — active book switcher, or search on the home page */}
-        <div className="flex-1 flex justify-center">
+        <div className="flex-1 min-w-0 flex justify-center">
           {activeOpenBook ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="gap-2 font-medium max-w-xs">
+                <Button variant="ghost" className="gap-2 font-medium max-w-xs min-w-0 shrink">
                   <BookOpen className="w-4 h-4 text-primary shrink-0" />
                   <span className="truncate">{activeOpenBook.name}</span>
                   <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />

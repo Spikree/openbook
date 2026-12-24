@@ -43,7 +43,7 @@ export function OpenBookSearch({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={handleKeyDown}
-        className="w-full text-ellipsis rounded-lg border border-border bg-background py-2 px-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+        className="h-9 w-full text-ellipsis rounded-lg border border-border bg-background px-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
       />
       {query && (
         <button
