@@ -6,11 +6,15 @@ import {
   ChevronDown,
   Settings,
   Home,
+  PanelLeft,
+  PanelRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useResolvedDark, useThemeStore } from "@/store/themeStore";
 import { useOpenBookStore } from "@/store/openBookStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { useCallback, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +31,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { SettingsSheet } from "@/components/settings/SettingsSheet";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
 import { useOldVersionPrompt } from "@/hooks/useOldVersionPrompt";
+import { shortcutLabel, useShortcuts } from "@/hooks/useShortcuts";
+import { useUIStore } from "@/store/uiStore";
 
 type DialogView = "choice" | "create";
 
@@ -51,6 +57,16 @@ export function Navbar() {
   const createOpenBook = useOpenBookStore((s) => s.createOpenBook);
   const activeOpenBook = useActiveOpenBook(); // from URL param
 
+  const { libraryOpen, toolsOpen, toggleLibrary, toggleTools } =
+    useSettingsStore(
+      useShallow((s) => ({
+        libraryOpen: s.libraryOpen,
+        toolsOpen: s.toolsOpen,
+        toggleLibrary: s.toggleLibrary,
+        toggleTools: s.toggleTools,
+      })),
+    );
+
   const [dialogOpen, setDialogOpen] = useState(false);
   const [view, setView] = useState<DialogView>("choice");
   const [name, setName] = useState("");
@@ -64,6 +80,19 @@ export function Navbar() {
     setName("");
     setDialogOpen(true);
   };
+
+  const setActiveReaderTab = useUIStore((s) => s.setActiveReaderTab);
+  useShortcuts({
+    n: handleOpen,
+    ",": openSettings,
+    ...(activeOpenBook && {
+      b: toggleLibrary,
+      "alt+b": toggleTools,
+      "1": () => setActiveReaderTab("chat"),
+      "2": () => setActiveReaderTab("summary"),
+      "3": () => setActiveReaderTab("pdf"),
+    }),
+  });
 
   const handleClose = () => {
     setDialogOpen(false);
@@ -94,6 +123,20 @@ export function Navbar() {
       <header
         className={`titlebar h-16 flex items-center justify-between px-6 bg-card border-b border-border gap-4 ${titlebarPlatformClass}`}
       >
+        {activeOpenBook && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleLibrary}
+            aria-expanded={libraryOpen}
+            aria-controls="library-panel"
+            aria-label="Library panel"
+            title={`${libraryOpen ? "Hide" : "Show"} library (${shortcutLabel("B")})`}
+          >
+            <PanelLeft className="w-4 h-4" />
+          </Button>
+        )}
+
         <Button
           variant="ghost"
           size="icon"
@@ -107,6 +150,7 @@ export function Navbar() {
           variant="outline"
           className="gap-2"
           onClick={handleOpen}
+          title={`New OpenBook (${shortcutLabel("N")})`}
         >
           <Plus className="w-4 h-4" />
           New OpenBook
@@ -159,10 +203,25 @@ export function Navbar() {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => setSettingsOpen(true)}
+          onClick={openSettings}
+          title={`Settings (${shortcutLabel(",")})`}
         >
           <Settings className="w-4 h-4" />
         </Button>
+
+        {activeOpenBook && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleTools}
+            aria-expanded={toolsOpen}
+            aria-controls="tools-panel"
+            aria-label="Study tools panel"
+            title={`${toolsOpen ? "Hide" : "Show"} study tools (${shortcutLabel("B", true)})`}
+          >
+            <PanelRight className="w-4 h-4" />
+          </Button>
+        )}
       </header>
 
       <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />

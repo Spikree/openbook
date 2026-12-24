@@ -37,7 +37,7 @@ export function SummaryPanel({ openBookId }: SummaryPanelProps) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-4xl mx-auto space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-xs text-muted-foreground">
           {documents.filter((d) => d.included).length} of {documents.length} files in use
@@ -56,7 +56,7 @@ export function SummaryPanel({ openBookId }: SummaryPanelProps) {
       {documents.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">
           <FileText className="w-8 h-8 mx-auto mb-2 opacity-20" />
-          <p className="text-xs">Select documents in the left panel first</p>
+          <p className="text-xs">Tick some files in your library first</p>
         </div>
       )}
 

@@ -189,7 +189,7 @@ export function RightSidebar() {
 
         {noDocsSelected && (
           <p className="text-xs text-muted-foreground text-center pt-2">
-            Select documents in the left panel first
+            Tick some files in your library first
           </p>
         )}
       </div>

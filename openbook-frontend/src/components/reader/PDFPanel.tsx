@@ -48,7 +48,7 @@ export function PDFPanel({ openBookId }: PDFPanelProps) {
       <div className="h-full flex flex-col items-center justify-center text-muted-foreground">
         <FileText className="w-8 h-8 mb-2 opacity-20" />
         <p className="text-sm">No PDFs in this OpenBook</p>
-        <p className="text-xs mt-1">Link a folder or add files on the left</p>
+        <p className="text-xs mt-1">Link a folder or add files in your library</p>
       </div>
     );
   }

@@ -30,6 +30,12 @@ interface SettingsStore {
   // 1 = normal, applies to both engines
   ttsSpeed: number;
 
+  // ── layout ──
+  /** the library panel on the left of an OpenBook */
+  libraryOpen: boolean;
+  /** the generate and history panel on the right */
+  toolsOpen: boolean;
+
   // ── accessibility ──
   dyslexiaFont: boolean;
   fontSize: number;
@@ -47,6 +53,8 @@ interface SettingsStore {
   setTtsSpeed: (speed: number) => void;
   setOllamaUrl: (url: string) => void;
   setSelectedModelCapabilities: (caps: string[]) => void;
+  toggleLibrary: () => void;
+  toggleTools: () => void;
   toggleDyslexiaFont: () => void;
   setFontSize: (size: number) => void;
   setLineHeight: (height: number) => void;
@@ -72,6 +80,9 @@ export const useSettingsStore = create<SettingsStore>()(
       ttsVoice: "af_heart",
       // a little slower than normal
       ttsSpeed: 0.9,
+
+      libraryOpen: true,
+      toolsOpen: true,
 
       dyslexiaFont: false,
       fontSize: 16,
@@ -103,6 +114,8 @@ export const useSettingsStore = create<SettingsStore>()(
       setSelectedModelCapabilities: (caps) =>
         set({ selectedModelCapabilities: caps }),
 
+      toggleLibrary: () => set((s) => ({ libraryOpen: !s.libraryOpen })),
+      toggleTools: () => set((s) => ({ toolsOpen: !s.toolsOpen })),
       toggleDyslexiaFont: () => set((s) => ({ dyslexiaFont: !s.dyslexiaFont })),
       setFontSize: (size) => set({ fontSize: size }),
       setLineHeight: (height) => set({ lineHeight: height }),

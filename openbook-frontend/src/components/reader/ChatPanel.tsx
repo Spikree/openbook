@@ -126,6 +126,8 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
   const [activeTools, setActiveTools] = useState<ToolActivity[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const provider = useSettingsStore((s) => s.provider);
+  const libraryOpen = useSettingsStore((s) => s.libraryOpen);
+  const toggleLibrary = useSettingsStore((s) => s.toggleLibrary);
   const selectedModelCapabilities = useSettingsStore(
     (s) => s.selectedModelCapabilities,
   );
@@ -271,7 +273,7 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
           <div
             ref={contentRef}
             className={cn(
-              "min-h-full flex flex-col gap-4 p-4",
+              "min-h-full w-full max-w-4xl mx-auto flex flex-col gap-4 p-4",
               showRail && "pl-9",
             )}
           >
@@ -281,6 +283,16 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
                 <p className="text-xs opacity-60">
                   Select text anywhere to explain, simplify or define
                 </p>
+                {cannotAsk && !libraryOpen && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-2"
+                    onClick={toggleLibrary}
+                  >
+                    Show library
+                  </Button>
+                )}
               </div>
             ) : (
               <>
@@ -394,80 +406,82 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
       </div>
 
       <div className="shrink-0 p-4 border-t border-border">
-        {pendingImage && (
-          <div className="mb-2 flex items-center gap-2">
-            <img
-              src={`data:image/png;base64,${pendingImage}`}
-              alt="upload preview"
-              className="w-16 h-16 object-cover rounded-md border border-border"
-            />
-            <button
-              onClick={() => setPendingImage(null)}
-              className="text-xs text-muted-foreground hover:text-destructive"
-            >
-              Remove
-            </button>
-          </div>
-        )}
-        <div className="flex gap-2 items-end">
-          {canUseVision && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleImageSelect}
+        <div className="max-w-4xl mx-auto">
+          {pendingImage && (
+            <div className="mb-2 flex items-center gap-2">
+              <img
+                src={`data:image/png;base64,${pendingImage}`}
+                alt="upload preview"
+                className="w-16 h-16 object-cover rounded-md border border-border"
               />
-              <Button
-                size="icon"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                className="shrink-0"
-                disabled={isLoading}
+              <button
+                onClick={() => setPendingImage(null)}
+                className="text-xs text-muted-foreground hover:text-destructive"
               >
-                <ImagePlus className="w-4 h-4" />
-              </Button>
-            </>
+                Remove
+              </button>
+            </div>
           )}
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              isEmptyLibrary
-                ? "Add a folder or files first..."
-                : nothingTicked
-                  ? "Tick at least one file on the left..."
-                  : "Ask about your material..."
-            }
-            disabled={cannotAsk}
-            rows={1}
-            className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary max-h-32 overflow-y-auto disabled:opacity-50"
-            style={{ minHeight: "38px" }}
-          />
-          <Button
-            size="icon"
-            onClick={handleSend}
-            disabled={
-              (!input.trim() && !pendingImage) || isLoading || cannotAsk
-            }
-            className="shrink-0"
-          >
-            <SendHorizonal className="w-4 h-4" />
-          </Button>
-        </div>
-        <div className="flex items-center justify-between gap-2 mt-2">
-          <div className="flex items-center gap-0.5 min-w-0 flex-wrap">
-            <ModelPicker disabled={isLoading} />
-            <EffortPicker disabled={isLoading} />
-            <SourceToggle disabled={isLoading} />
+          <div className="flex gap-2 items-end">
+            {canUseVision && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleImageSelect}
+                />
+                <Button
+                  size="icon"
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="shrink-0"
+                  disabled={isLoading}
+                >
+                  <ImagePlus className="w-4 h-4" />
+                </Button>
+              </>
+            )}
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                isEmptyLibrary
+                  ? "Add a folder or files first..."
+                  : nothingTicked
+                    ? "Tick at least one file in your library..."
+                    : "Ask about your material..."
+              }
+              disabled={cannotAsk}
+              rows={1}
+              className="flex-1 resize-none rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary max-h-32 overflow-y-auto disabled:opacity-50"
+              style={{ minHeight: "38px" }}
+            />
+            <Button
+              size="icon"
+              onClick={handleSend}
+              disabled={
+                (!input.trim() && !pendingImage) || isLoading || cannotAsk
+              }
+              className="shrink-0"
+            >
+              <SendHorizonal className="w-4 h-4" />
+            </Button>
           </div>
-          <p className="text-xs text-muted-foreground shrink-0 hidden sm:block">
-            Shift + Enter for new line
-          </p>
+          <div className="flex items-center justify-between gap-2 mt-2">
+            <div className="flex items-center gap-0.5 min-w-0 flex-wrap">
+              <ModelPicker disabled={isLoading} />
+              <EffortPicker disabled={isLoading} />
+              <SourceToggle disabled={isLoading} />
+            </div>
+            <p className="text-xs text-muted-foreground shrink-0 hidden sm:block">
+              Shift + Enter for new line
+            </p>
+          </div>
+          <ModelNotice />
         </div>
-        <ModelNotice />
       </div>
     </div>
   );

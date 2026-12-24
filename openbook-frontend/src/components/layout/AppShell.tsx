@@ -3,6 +3,7 @@ import { Navbar } from "./Navbar";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
 import { useParams } from "@tanstack/react-router";
+import { useSettingsStore } from "@/store/settingsStore";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -18,6 +19,8 @@ export function AppShell({ children }: AppShellProps) {
 
   const { openBookId } = useParams({ strict: false });
   const isReader = openBookId !== undefined;
+  const libraryOpen = useSettingsStore((s) => s.libraryOpen);
+  const toolsOpen = useSettingsStore((s) => s.toolsOpen);
 
   const startLeftResize = useCallback(
     (e: React.MouseEvent) => {
@@ -72,9 +75,15 @@ export function AppShell({ children }: AppShellProps) {
     <div className="flex flex-col h-screen w-screen bg-background overflow-hidden">
       <Navbar />
       <div ref={containerRef} className="flex flex-1 overflow-hidden">
+        {/*
+          Closed sidebars are hidden, not removed: they hold the open dialogs
+          and anything still being generated.
+        */}
         {/* Left sidebar */}
         {isReader && (
           <div
+            id="library-panel"
+            hidden={!libraryOpen}
             style={{ width: leftWidth, minWidth: leftWidth }}
             className="h-full overflow-hidden"
           >
@@ -83,7 +92,7 @@ export function AppShell({ children }: AppShellProps) {
         )}
 
         {/* Left resize handle */}
-        {isReader && (
+        {isReader && libraryOpen && (
           <div
             onMouseDown={startLeftResize}
             className="w-1 bg-border hover:bg-primary transition-colors cursor-col-resize shrink-0"
@@ -94,7 +103,7 @@ export function AppShell({ children }: AppShellProps) {
         <div className="flex-1 h-full overflow-y-auto p-6">{children}</div>
 
         {/* Right resize handle */}
-        {isReader && (
+        {isReader && toolsOpen && (
           <div
             onMouseDown={startRightResize}
             className="w-1 bg-border hover:bg-primary transition-colors cursor-col-resize shrink-0"
@@ -104,6 +113,8 @@ export function AppShell({ children }: AppShellProps) {
         {/* Right sidebar */}
         {isReader && (
           <div
+            id="tools-panel"
+            hidden={!toolsOpen}
             style={{ width: rightWidth, minWidth: rightWidth }}
             className="h-full overflow-hidden"
           >
