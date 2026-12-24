@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useUIStore } from "@/store/uiStore";
 import {
   useOpenBookStore,
@@ -7,6 +7,7 @@ import {
 } from "@/store/openBookStore";
 import { Button } from "@/components/ui/button";
 import {
+  ArrowDown,
   SendHorizonal,
   Bot,
   Trash2,
@@ -19,8 +20,10 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/api/client";
+import { useChatScroll } from "@/hooks/useChatScroll";
 import { useTTS } from "@/hooks/useTTS";
 import { useSettingsStore } from "@/store/settingsStore";
+import { ChatRail } from "@/components/chat/ChatRail";
 import { ModelPicker } from "@/components/chat/ModelPicker";
 import {
   EffortPicker,
@@ -100,7 +103,23 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
   const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const {
+    scrollerRef,
+    contentRef,
+    onScroll,
+    atEnd,
+    visible,
+    scrollToEnd,
+    scrollToQuestion,
+  } = useChatScroll(openBookId);
+  const questions = useMemo(
+    () =>
+      messages
+        .filter((m) => m.role === "user")
+        .map((m) => ({ id: m.id, text: m.content })),
+    [messages],
+  );
+  const showRail = questions.length > 1;
   const { speak, stop, isSpeaking } = useTTS();
 
   const [pendingImage, setPendingImage] = useState<string | null>(null);
@@ -113,10 +132,6 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
   // image input is an Ollama-vision feature; the agent providers take text
   const canUseVision =
     provider === "ollama" && selectedModelCapabilities.includes("vision");
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingContent]);
 
   const handleSpeak = (id: string, content: string) => {
     if (speakingId === id && isSpeaking) {
@@ -152,6 +167,7 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
     };
 
     addMessage(openBookId, userMessage);
+    scrollToEnd();
     const imageToSend = pendingImage;
     setPendingImage(null);
     setInput("");
@@ -246,102 +262,135 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.length === 0 && !streamingContent ? (
-          <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-2">
-            <p className="text-sm">Ask anything about your material</p>
-            <p className="text-xs opacity-60">
-              Select text anywhere to explain, simplify or define
-            </p>
-          </div>
-        ) : (
-          <>
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={cn(
-                  "flex gap-3",
-                  msg.role === "user" ? "justify-end" : "justify-start",
-                )}
-              >
-                {msg.role === "assistant" ? (
-                  <div className="flex flex-col gap-1 max-w-[80%]">
-                    {msg.tools?.length ? <ToolTrace tools={msg.tools} /> : null}
-                    <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
-                      <div className="prose prose-sm dark:prose-invert max-w-none">
-                        <Markdown>{msg.content}</Markdown>
+      <div className="relative flex-1 min-h-0">
+        <div
+          ref={scrollerRef}
+          onScroll={onScroll}
+          className="h-full overflow-y-auto"
+        >
+          <div
+            ref={contentRef}
+            className={cn(
+              "min-h-full flex flex-col gap-4 p-4",
+              showRail && "pl-9",
+            )}
+          >
+            {messages.length === 0 && !streamingContent ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-muted-foreground gap-2">
+                <p className="text-sm">Ask anything about your material</p>
+                <p className="text-xs opacity-60">
+                  Select text anywhere to explain, simplify or define
+                </p>
+              </div>
+            ) : (
+              <>
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    data-question={msg.role === "user" ? "" : undefined}
+                    className={cn(
+                      "flex gap-3",
+                      msg.role === "user" ? "justify-end" : "justify-start",
+                    )}
+                  >
+                    {msg.role === "assistant" ? (
+                      <div className="flex flex-col gap-1 max-w-[80%]">
+                        {msg.tools?.length ? <ToolTrace tools={msg.tools} /> : null}
+                        <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
+                          <div className="prose prose-sm dark:prose-invert max-w-none">
+                            <Markdown>{msg.content}</Markdown>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleSpeak(msg.id, msg.content)}
+                          className="self-start flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-1"
+                        >
+                          {speakingId === msg.id && isSpeaking ? (
+                            <>
+                              <VolumeX className="w-3 h-3" />
+                              Stop
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="w-3 h-3" />
+                              Listen
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="max-w-[80%] rounded-xl px-3 py-2 text-sm bg-primary text-primary-foreground">
+                        {msg.image && (
+                          <img
+                            src={`data:image/png;base64,${msg.image}`}
+                            alt="user upload"
+                            className="rounded-md mb-2 max-w-full max-h-64 object-contain"
+                          />
+                        )}
+                        {msg.content}
+                      </div>
+                    )}
+                  </div>
+                ))}
+
+                {streamingContent && (
+                  <div className="flex gap-3 justify-start">
+                    <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                      <Bot className="w-3.5 h-3.5 text-primary" />
+                    </div>
+                    <div className="max-w-[80%] flex flex-col">
+                      <ToolTrace tools={activeTools} live />
+                      <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
+                        <div className="prose prose-sm dark:prose-invert max-w-none">
+                          <Markdown>{streamingContent}</Markdown>
+                        </div>
+                        <span className="inline-block w-1 h-3 bg-primary ml-0.5 animate-pulse" />
                       </div>
                     </div>
-                    <button
-                      onClick={() => handleSpeak(msg.id, msg.content)}
-                      className="self-start flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-1"
-                    >
-                      {speakingId === msg.id && isSpeaking ? (
-                        <>
-                          <VolumeX className="w-3 h-3" />
-                          Stop
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="w-3 h-3" />
-                          Listen
-                        </>
-                      )}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="max-w-[80%] rounded-xl px-3 py-2 text-sm bg-primary text-primary-foreground">
-                    {msg.image && (
-                      <img
-                        src={`data:image/png;base64,${msg.image}`}
-                        alt="user upload"
-                        className="rounded-md mb-2 max-w-full max-h-64 object-contain"
-                      />
-                    )}
-                    {msg.content}
                   </div>
                 )}
-              </div>
-            ))}
 
-            {streamingContent && (
-              <div className="flex gap-3 justify-start">
-                <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-                  <Bot className="w-3.5 h-3.5 text-primary" />
-                </div>
-                <div className="max-w-[80%] flex flex-col">
-                  <ToolTrace tools={activeTools} live />
-                  <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
-                    <div className="prose prose-sm dark:prose-invert max-w-none">
-                      <Markdown>{streamingContent}</Markdown>
+                {isLoading && !streamingContent && (
+                  <div className="flex gap-3 justify-start">
+                    <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                      <Bot className="w-3.5 h-3.5 text-primary" />
                     </div>
-                    <span className="inline-block w-1 h-3 bg-primary ml-0.5 animate-pulse" />
+                    {activeTools.length > 0 ? (
+                      <ToolTrace tools={activeTools} live />
+                    ) : (
+                    <div className="bg-muted rounded-xl px-3 py-2">
+                      <div className="flex gap-1 items-center h-4">
+                        <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:0ms]" />
+                        <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:150ms]" />
+                        <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:300ms]" />
+                      </div>
+                    </div>
+                    )}
                   </div>
-                </div>
-              </div>
-            )}
-
-            {isLoading && !streamingContent && (
-              <div className="flex gap-3 justify-start">
-                <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                  <Bot className="w-3.5 h-3.5 text-primary" />
-                </div>
-                {activeTools.length > 0 ? (
-                  <ToolTrace tools={activeTools} live />
-                ) : (
-                <div className="bg-muted rounded-xl px-3 py-2">
-                  <div className="flex gap-1 items-center h-4">
-                    <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:0ms]" />
-                    <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:150ms]" />
-                    <span className="w-1.5 h-1.5 bg-muted-foreground/50 rounded-full animate-bounce [animation-delay:300ms]" />
-                  </div>
-                </div>
                 )}
-              </div>
+              </>
             )}
-          </>
+          </div>
+        </div>
+
+        {showRail && (
+          <ChatRail
+            questions={questions}
+            visible={visible}
+            onJump={scrollToQuestion}
+          />
         )}
-        <div ref={bottomRef} />
+
+        {!atEnd && (
+          <Button
+            variant="outline"
+            onClick={scrollToEnd}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 h-9 px-4 gap-2 rounded-full bg-popover text-popover-foreground shadow-md hover:bg-muted dark:bg-popover dark:hover:bg-muted"
+          >
+            <ArrowDown className="w-4 h-4" />
+            Scroll to end
+          </Button>
+        )}
       </div>
 
       <div className="shrink-0 p-4 border-t border-border">
