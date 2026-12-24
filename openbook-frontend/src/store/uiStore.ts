@@ -11,6 +11,10 @@ interface UIStore {
   pendingChatMessage: string | null;
   setPendingChatMessage: (msg: string | null) => void;
 
+  /** what is typed in the home page search */
+  homeSearch: string;
+  setHomeSearch: (query: string) => void;
+
   activeReaderTab: string;
   setActiveReaderTab: (tab: string) => void;
 
@@ -21,6 +25,9 @@ interface UIStore {
 export const useUIStore = create<UIStore>()((set) => ({
   pendingChatMessage: null,
   setPendingChatMessage: (msg) => set({ pendingChatMessage: msg }),
+
+  homeSearch: "",
+  setHomeSearch: (query) => set({ homeSearch: query }),
 
   activeReaderTab: "chat",
   setActiveReaderTab: (tab) => set({ activeReaderTab: tab }),

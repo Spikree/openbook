@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useResolvedDark, useThemeStore } from "@/store/themeStore";
 import { useOpenBookStore } from "@/store/openBookStore";
 import { useSettingsStore } from "@/store/settingsStore";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   Dialog,
@@ -27,7 +27,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import { OpenBookSearch } from "./OpenBookSearch";
 import {
   SettingsSheet,
   type SettingsSectionId,
@@ -59,6 +60,9 @@ export function Navbar() {
   const openBooks = useOpenBookStore((s) => s.openBooks);
   const createOpenBook = useOpenBookStore((s) => s.createOpenBook);
   const activeOpenBook = useActiveOpenBook(); // from URL param
+  const { openBookId } = useParams({ strict: false });
+  const canSearch = !openBookId && Object.keys(openBooks).length > 0;
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const { libraryOpen, toolsOpen, toggleLibrary, toggleTools } =
     useSettingsStore(
@@ -95,6 +99,7 @@ export function Navbar() {
   useShortcuts({
     n: handleOpen,
     ",": openSettings,
+    ...(canSearch && { f: () => searchRef.current?.select() }),
     ...(activeOpenBook && {
       b: toggleLibrary,
       "alt+b": toggleTools,
@@ -166,7 +171,7 @@ export function Navbar() {
           New OpenBook
         </Button>
 
-        {/* Center — active book switcher */}
+        {/* Center — active book switcher, or search on the home page */}
         <div className="flex-1 flex justify-center">
           {activeOpenBook ? (
             <DropdownMenu>
@@ -196,9 +201,7 @@ export function Navbar() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <span className="text-sm text-muted-foreground">
-              No OpenBook selected
-            </span>
+            canSearch && <OpenBookSearch inputRef={searchRef} />
           )}
         </div>
 

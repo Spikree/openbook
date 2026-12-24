@@ -1,8 +1,10 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useOpenBookStore } from "@/store/openBookStore";
+import { useUIStore } from "@/store/uiStore";
+import { searchOpenBooks } from "@/lib/searchOpenBooks";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, Trash2, FileText, Pencil } from "lucide-react";
+import { BookOpen, Trash2, FileText, Pencil, Search } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +22,10 @@ function Home() {
   const openBooks = useOpenBookStore((s) => s.openBooks);
   const deleteOpenBook = useOpenBookStore((s) => s.deleteOpenBook);
   const renameOpenBook = useOpenBookStore((s) => s.renameOpenBook);
+
+  const search = useUIStore((s) => s.homeSearch);
+  const setSearch = useUIStore((s) => s.setHomeSearch);
+  const found = searchOpenBooks(openBooks, search);
 
   const navigate = useNavigate();
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -85,9 +91,24 @@ function Home() {
             Click "New OpenBook" in the navbar to get started
           </p>
         </div>
+      ) : found.length === 0 ? (
+        <div role="status" className="text-center py-24 text-muted-foreground">
+          <Search className="w-12 h-12 mx-auto mb-4 opacity-20" />
+          <p className="text-sm font-medium break-words">
+            No OpenBooks match "{search.trim()}"
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => setSearch("")}
+          >
+            Show all
+          </Button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Object.values(openBooks).map((ob) => (
+          {found.map((ob) => (
             <Card
               key={ob.id}
               onClick={() => handleOpen(ob.id)}
