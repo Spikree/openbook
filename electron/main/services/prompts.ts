@@ -52,3 +52,20 @@ export const sourcePolicy = (allowWeb: boolean) =>
   allowWeb
     ? "[Sources for this request: the student's library first. Internet sources are allowed — search the web when the library does not cover something or the student asks for outside information. Make clear which parts come from the web.]"
     : "[Sources for this request: the student's library only. Do not search or browse the internet.]";
+
+/**
+ * Only for chat, never the generators: flashcards and exams must come back as
+ * plain JSON. The student can switch diagrams off between questions, so this
+ * travels with each request too.
+ */
+export const diagramPolicy = (diagrams: boolean) =>
+  diagrams
+    ? `DIAGRAMS: The app draws Mermaid code blocks as pictures. Add one when a picture makes the idea easier to follow: the steps of a process, causes and effects, the parts of something, events in order, or how things are connected. Skip it for simple facts, definitions and short answers. When you add one:
+- Write it straight into your answer as a \`\`\`mermaid code block, next to the words it belongs to. Never save it as a file.
+- Use "flowchart TD" for most things, or "timeline", "mindmap", "sequenceDiagram" or "stateDiagram-v2" when they fit better.
+- Keep it small: about 8 boxes at most, with 1 to 5 plain words in each. One diagram is usually enough.
+- In a flowchart, put every label in double quotes: A["Light (energy)"] -->|"makes"| B["Sugar"]
+- Do not set colours or styles, and do not use HTML or links.
+- Say the same thing in words as well, because not every student can see the picture. Citations go in the words, never in the diagram.
+- Do not mention Mermaid or code. To the student it is a diagram.`
+    : "DIAGRAMS: The student has turned diagrams off. Do not write Mermaid code blocks; explain in words.";

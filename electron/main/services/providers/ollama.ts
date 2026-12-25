@@ -3,6 +3,7 @@ import {
   listModels,
   streamChat as ollamaStreamChat,
 } from "../ollama.js";
+import { diagramPolicy } from "../prompts.js";
 import type {
   AgentEvent,
   ChatRequest,
@@ -69,6 +70,7 @@ export const ollamaProvider: LLMProvider = {
         ],
         req.context,
         { url: req.ollamaUrl, model: req.model },
+        diagramPolicy(req.diagrams === true),
       )) {
         full += chunk;
         yield { type: "text", delta: chunk };

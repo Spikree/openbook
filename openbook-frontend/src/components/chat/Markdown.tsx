@@ -1,5 +1,6 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import { FileText } from "lucide-react";
+import { Diagram } from "./Diagram";
 
 /**
  * `[lectures/week3.pdf — Page 12]`, the citation format every provider is
@@ -13,6 +14,9 @@ const CITE_HREF = "#openbook-cite";
 
 interface MdNode {
   type: string;
+  lang?: string | null;
+  position?: { start: { offset?: number }; end: { offset?: number } };
+  data?: { hName: string; hProperties: Record<string, string> };
   value?: string;
   url?: string;
   title?: string | null;
@@ -64,7 +68,50 @@ function remarkCitations() {
   return (tree: MdNode) => walk(tree);
 }
 
+/**
+ * Turns ```mermaid blocks into <figure> elements, which Markdown itself never
+ * produces, for the component below to draw. While an answer is arriving, a
+ * block is not ready until its closing fence has.
+ */
+function remarkDiagrams({ streaming }: { streaming: boolean }) {
+  return (tree: MdNode, file: { toString(): string }) => {
+    const source = file.toString();
+    const walk = (node: MdNode) => {
+      node.children = node.children?.map((child) => {
+        if (child.type !== "code" || child.lang?.toLowerCase() !== "mermaid") {
+          walk(child);
+          return child;
+        }
+        const { start, end } = child.position ?? {};
+        const block = source.slice(start?.offset, end?.offset);
+        const closed = /\n[ \t>]*(?:`{3,}|~{3,})[ \t]*$/.test(block);
+        return {
+          type: "diagram",
+          data: {
+            hName: "figure",
+            hProperties: {
+              "data-source": child.value ?? "",
+              "data-ready": String(closed || !streaming),
+            },
+          },
+          children: [],
+        };
+      });
+    };
+    walk(tree);
+  };
+}
+
 const components: Components = {
+  figure: (props) => {
+    const data = props as { "data-source"?: string; "data-ready"?: string };
+    return (
+      <Diagram
+        source={data["data-source"] ?? ""}
+        ready={data["data-ready"] === "true"}
+      />
+    );
+  },
   a: ({ href, title, children }) => {
     if (href === CITE_HREF) {
       return (
@@ -86,9 +133,19 @@ const components: Components = {
   },
 };
 
-export function Markdown({ children }: { children: string }) {
+export function Markdown({
+  children,
+  streaming = false,
+}: {
+  children: string;
+  /** the text is still arriving, so its last block may be half written */
+  streaming?: boolean;
+}) {
   return (
-    <ReactMarkdown remarkPlugins={[remarkCitations]} components={components}>
+    <ReactMarkdown
+      remarkPlugins={[remarkCitations, [remarkDiagrams, { streaming }]]}
+      components={components}
+    >
       {children}
     </ReactMarkdown>
   );

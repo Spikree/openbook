@@ -31,6 +31,7 @@ import {
   SourceToggle,
 } from "@/components/chat/ComposerControls";
 import { Markdown } from "@/components/chat/Markdown";
+import { DiagramRetry } from "@/lib/diagramRetry";
 import type { ToolActivity } from "@/store/openBookStore";
 import { toast } from "sonner";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
@@ -232,6 +233,11 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
     await handleSendMessage(input);
   };
 
+  const redrawDiagram = () =>
+    handleSendMessage(
+      "The diagram in your last answer could not be drawn. Please draw it again, more simply.",
+    );
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -310,7 +316,15 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
                         {msg.tools?.length ? <ToolTrace tools={msg.tools} /> : null}
                         <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
                           <div className="prose prose-sm dark:prose-invert max-w-none">
-                            <Markdown>{msg.content}</Markdown>
+                            <DiagramRetry.Provider
+                              value={
+                                msg === messages.at(-1) && !isLoading && !cannotAsk
+                                  ? redrawDiagram
+                                  : null
+                              }
+                            >
+                              <Markdown>{msg.content}</Markdown>
+                            </DiagramRetry.Provider>
                           </div>
                         </div>
                         <button
@@ -354,7 +368,7 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
                       <ToolTrace tools={activeTools} live />
                       <div className="rounded-xl px-3 py-2 text-sm bg-muted text-foreground">
                         <div className="prose prose-sm dark:prose-invert max-w-none">
-                          <Markdown>{streamingContent}</Markdown>
+                          <Markdown streaming>{streamingContent}</Markdown>
                         </div>
                         <span className="inline-block w-1 h-3 bg-primary ml-0.5 animate-pulse" />
                       </div>

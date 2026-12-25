@@ -1,6 +1,6 @@
 import type { CustomProviderRow } from "../../db/schema.js";
 import { LIBRARY_TOOL_GUIDANCE, LIBRARY_TOOLS, runLibraryTool } from "../libraryTools.js";
-import { PERSONA } from "../prompts.js";
+import { diagramPolicy, PERSONA } from "../prompts.js";
 import { libraryScope } from "../scope.js";
 import { selectContext } from "../retrieval.js";
 import { decryptSecret } from "../secrets.js";
@@ -177,6 +177,10 @@ export function createOpenAICompatibleProvider(row: CustomProviderRow): LLMProvi
     }
     const key = apiKey();
     const toolKey = `${row.id}:${model}`;
+    const persona =
+      req.diagrams === undefined
+        ? PERSONA
+        : `${PERSONA}\n\n${diagramPolicy(req.diagrams)}`;
 
     // fallback path for models without function calling
     const withContext = async (): Promise<Message[]> => {
@@ -185,14 +189,14 @@ export function createOpenAICompatibleProvider(row: CustomProviderRow): LLMProvi
         documentIds: scope.hasExclusions ? scope.included.map((d) => d.id) : undefined,
       });
       return [
-        { role: "system", content: `${PERSONA}\n\nDOCUMENT CONTEXT:\n${context}` },
+        { role: "system", content: `${persona}\n\nDOCUMENT CONTEXT:\n${context}` },
         ...turns,
       ];
     };
 
     let useTools = !noToolSupport.has(toolKey);
     let messages: Message[] = useTools
-      ? [{ role: "system", content: `${PERSONA}\n\n${LIBRARY_TOOL_GUIDANCE}` }, ...turns]
+      ? [{ role: "system", content: `${persona}\n\n${LIBRARY_TOOL_GUIDANCE}` }, ...turns]
       : await withContext();
 
     let full = "";

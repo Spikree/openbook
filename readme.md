@@ -13,6 +13,7 @@ You choose where the AI runs. With Ollama, everything stays on your machine. You
 
 **Studying**
 - Chat with your material, with inline citations back to the file and page
+- Diagrams in answers when a picture helps, in your theme, font and text size
 - Summaries, flashcards with spaced repetition, written exams with AI marking, and multiple-choice quizzes
 - Chat, flashcards, exams, quizzes and summaries are all saved between sessions
 

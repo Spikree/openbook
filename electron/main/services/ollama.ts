@@ -239,10 +239,15 @@ export async function* streamChat(
   messages: ChatMessage[],
   context = "",
   cfg: OllamaConfig = {},
+  /** rules for this request only */
+  extraRules = "",
 ): AsyncGenerator<string> {
   const { url, model } = resolve(cfg);
   const current: any[] = [
-    { role: "system", content: systemContent(context) },
+    {
+      role: "system",
+      content: [extraRules, systemContent(context)].filter(Boolean).join("\n\n"),
+    },
     ...messages,
   ];
 

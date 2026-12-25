@@ -381,6 +381,7 @@ export const api = {
         message_id: messageId,
         // the backend ignores this for providers without a search tool
         allow_web: useSettingsStore.getState().allowWeb,
+        diagrams: useSettingsStore.getState().diagrams,
         images,
         ...getModelConfig(),
       }),

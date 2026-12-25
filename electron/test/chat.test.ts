@@ -110,6 +110,22 @@ test("a different AI picks up the chat where the last one left it", async () => 
   ]);
 });
 
+test("diagram rules follow the setting, and never reach the generators", async () => {
+  const rules = () =>
+    received.at(-1)!.map((m) => m.content).join("\n").match(/DIAGRAMS: .{20}/g);
+  await ask("one", "with", { diagrams: true });
+  assert.deepEqual(rules(), ["DIAGRAMS: The app draws Mermai"]);
+  await ask("one", "without", { diagrams: false });
+  assert.deepEqual(rules(), ["DIAGRAMS: The student has turn"]);
+  await aiRoute.request("/flashcards", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ openbook_id: BOOK, provider: "custom:one", model: "test" }),
+  });
+  assert.equal(received.length, 3);
+  assert.equal(rules(), null);
+});
+
 test("clearing the chat leaves the AI nothing to remember", async () => {
   await ask("one", "first question");
   const res = await studyRoute.request(`/${BOOK}/messages`, { method: "DELETE" });

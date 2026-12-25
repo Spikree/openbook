@@ -61,6 +61,8 @@ export interface ProviderRequest {
   effort?: string | null;
   /** the student allowed internet sources — only honoured if supportsWeb */
   allowWeb?: boolean;
+  /** may draw diagrams; chat only, so unset for the generators */
+  diagrams?: boolean;
 }
 
 export interface ChatRequest extends ProviderRequest {

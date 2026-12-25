@@ -15,7 +15,7 @@ import {
   type ProviderRequest,
 } from "../services/providers/index.js";
 import { recentChat } from "../services/history.js";
-import { sourcePolicy } from "../services/prompts.js";
+import { diagramPolicy, sourcePolicy } from "../services/prompts.js";
 import { selectContext } from "../services/retrieval.js";
 import { prepareWorkspace } from "../services/workspace.js";
 import {
@@ -156,6 +156,8 @@ aiRoute.post("/chat", async (c) => {
       message_id?: string;
       /** the student allowed internet sources for this question */
       allow_web?: boolean;
+      /** the student wants diagrams where they help */
+      diagrams?: boolean;
       images?: string[];
     }
   >();
@@ -183,6 +185,12 @@ aiRoute.post("/chat", async (c) => {
     })
     .onConflictDoNothing();
 
+  const diagrams = body.diagrams === true;
+  // the others are told in their system message
+  const question = provider.readsWorkspace
+    ? `${diagramPolicy(diagrams)}\n\n${body.message}`
+    : body.message;
+
   return streamSSE(c, async (stream) => {
     // If the student leaves mid-answer the socket closes, but the turn keeps
     // running and is still saved — they find the reply when they come back.
@@ -200,7 +208,8 @@ aiRoute.post("/chat", async (c) => {
     try {
       for await (const event of provider.streamChat({
         ...base,
-        message: withScope(body.message, provider, scope, base.allowWeb),
+        diagrams,
+        message: withScope(question, provider, scope, base.allowWeb),
         history,
         images: body.images,
       })) {
