@@ -99,6 +99,26 @@ export interface MCQSession {
   createdAt: string;
 }
 
+/** One part of a video. Mirrors VideoScene in electron/main/db/schema.ts. */
+export interface VideoScene {
+  id: string;
+  heading: string;
+  points: string[];
+  /** Mermaid text */
+  diagram: string | null;
+  narration: string;
+  source: { file: string; page: number | null } | null;
+}
+
+/** A narrated explanation: a script that is drawn and read aloud as it plays. */
+export interface Video {
+  id: string;
+  openBookId: string;
+  title: string;
+  scenes: VideoScene[];
+  createdAt: string;
+}
+
 export interface Summary {
   id: string;
   openBookId: string;
@@ -128,6 +148,7 @@ export interface OpenBook {
   flashcardIds: string[];
   examSessionIds: string[];
   mcqSessionIds: string[];
+  videoIds: string[];
   summaryIds: string[];
   messageIds: string[];
 }
@@ -142,6 +163,7 @@ interface OpenBookStore {
   roots: Record<string, LibraryRoot>;
   examSessions: Record<string, ExamSession>;
   mcqSessions: Record<string, MCQSession>;
+  videos: Record<string, Video>;
   summaries: Record<string, Summary>;
   messages: Record<string, Message>;
 
@@ -193,6 +215,10 @@ interface OpenBookStore {
   ) => Promise<void>;
   removeExamSession: (openBookId: string, sessionId: string) => Promise<void>;
   removeMCQSession: (openBookId: string, sessionId: string) => Promise<void>;
+
+  /** Resolves to the new video's id. An empty topic covers the main ideas. */
+  generateVideo: (openBookId: string, topic: string) => Promise<string>;
+  removeVideo: (openBookId: string, videoId: string) => Promise<void>;
 
   generateSummary: (openBookId: string) => Promise<void>;
   removeSummary: (openBookId: string, summaryId: string) => Promise<void>;
@@ -341,6 +367,13 @@ interface MCQSessionPayload {
   created_at: string;
 }
 
+interface VideoPayload {
+  id: string;
+  title: string;
+  scenes: VideoScene[];
+  created_at: string;
+}
+
 interface SummaryPayload {
   id: string;
   document_id: string | null;
@@ -354,6 +387,7 @@ interface StudyPayload {
   exam_sessions: ExamSessionPayload[];
   mcq_sessions: MCQSessionPayload[];
   summaries: SummaryPayload[];
+  videos: VideoPayload[];
 }
 
 const toMessage = (m: MessagePayload, openBookId: string): Message => ({
@@ -393,6 +427,14 @@ const toMCQSession = (m: MCQSessionPayload, openBookId: string): MCQSession => (
   openBookId,
   questions: m.questions,
   createdAt: m.created_at,
+});
+
+const toVideo = (v: VideoPayload, openBookId: string): Video => ({
+  id: v.id,
+  openBookId,
+  title: v.title,
+  scenes: v.scenes,
+  createdAt: v.created_at,
 });
 
 const toSummary = (s: SummaryPayload, openBookId: string): Summary => ({
@@ -459,6 +501,7 @@ const emptyBook = (
   flashcardIds: [],
   examSessionIds: [],
   mcqSessionIds: [],
+  videoIds: [],
   summaryIds: [],
   messageIds: [],
 });
@@ -473,6 +516,7 @@ export const useOpenBookStore = create<OpenBookStore>()(
       flashcards: {},
       examSessions: {},
       mcqSessions: {},
+      videos: {},
       summaries: {},
       messages: {},
 
@@ -514,6 +558,7 @@ export const useOpenBookStore = create<OpenBookStore>()(
               flashcards: omitIds(state.flashcards, book.flashcardIds),
               examSessions: omitIds(state.examSessions, book.examSessionIds),
               mcqSessions: omitIds(state.mcqSessions, book.mcqSessionIds),
+              videos: omitIds(state.videos, book.videoIds),
               summaries: omitIds(state.summaries, book.summaryIds),
               messages: omitIds(state.messages, book.messageIds),
             };
@@ -600,6 +645,7 @@ export const useOpenBookStore = create<OpenBookStore>()(
               book.flashcardIds = prev.flashcardIds;
               book.examSessionIds = prev.examSessionIds;
               book.mcqSessionIds = prev.mcqSessionIds;
+              book.videoIds = prev.videoIds;
               book.summaryIds = prev.summaryIds;
             }
             const goneIds = (key: keyof OpenBook) =>
@@ -616,6 +662,7 @@ export const useOpenBookStore = create<OpenBookStore>()(
                 goneIds("examSessionIds"),
               ),
               mcqSessions: omitIds(state.mcqSessions, goneIds("mcqSessionIds")),
+              videos: omitIds(state.videos, goneIds("videoIds")),
               summaries: omitIds(state.summaries, goneIds("summaryIds")),
             };
           });
@@ -768,6 +815,7 @@ export const useOpenBookStore = create<OpenBookStore>()(
               book.examSessionIds,
             );
             const mcqSessions = omitIds(state.mcqSessions, book.mcqSessionIds);
+            const videos = omitIds(state.videos, book.videoIds);
             const summaries = omitIds(state.summaries, book.summaryIds);
 
             data.messages.forEach(
@@ -782,6 +830,9 @@ export const useOpenBookStore = create<OpenBookStore>()(
             data.mcq_sessions.forEach(
               (m) => (mcqSessions[m.id] = toMCQSession(m, openBookId)),
             );
+            data.videos.forEach(
+              (v) => (videos[v.id] = toVideo(v, openBookId)),
+            );
             data.summaries.forEach(
               (x) => (summaries[x.id] = toSummary(x, openBookId)),
             );
@@ -791,6 +842,7 @@ export const useOpenBookStore = create<OpenBookStore>()(
               flashcards,
               examSessions,
               mcqSessions,
+              videos,
               summaries,
               openBooks: {
                 ...state.openBooks,
@@ -800,6 +852,7 @@ export const useOpenBookStore = create<OpenBookStore>()(
                   flashcardIds: data.flashcards.map((f) => f.id),
                   examSessionIds: data.exam_sessions.map((e) => e.id),
                   mcqSessionIds: data.mcq_sessions.map((m) => m.id),
+                  videoIds: data.videos.map((v) => v.id),
                   summaryIds: data.summaries.map((x) => x.id),
                 },
               },
@@ -1083,6 +1136,58 @@ export const useOpenBookStore = create<OpenBookStore>()(
         }
       },
 
+      // ───────── videos ─────────
+
+      generateVideo: async (openBookId, topic) => {
+        try {
+          const data: { video: VideoPayload } =
+            await api.generateVideo(openBookId, topic);
+          const video = toVideo(data.video, openBookId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            const { table, book: next } = upsertChild(
+              book,
+              "videoIds",
+              state.videos,
+              video,
+            );
+            return {
+              videos: table,
+              openBooks: { ...state.openBooks, [openBookId]: next },
+            };
+          });
+          return video.id;
+        } catch (err) {
+          toastError("Couldn't make the video", err);
+          throw err;
+        }
+      },
+
+      removeVideo: async (openBookId, videoId) => {
+        try {
+          await api.deleteVideo(videoId);
+          set((state) => {
+            const book = state.openBooks[openBookId];
+            if (!book) return state;
+            return {
+              videos: omitIds(state.videos, [videoId]),
+              openBooks: {
+                ...state.openBooks,
+                [openBookId]: {
+                  ...book,
+                  videoIds: book.videoIds.filter(
+                    (id) => id !== videoId,
+                  ),
+                },
+              },
+            };
+          });
+        } catch (err) {
+          toastError("Failed to delete video", err);
+        }
+      },
+
       // ───────── summaries ─────────
 
       generateSummary: async (openBookId) => {
@@ -1222,7 +1327,8 @@ export const useOpenBookStore = create<OpenBookStore>()(
       // v2: documents became library files and per-file selection was removed,
       // so a v1 book has no rootIds and would crash the selectors. Discarding
       // is safe — loadOpenBooks refetches everything from the backend.
-      version: 2,
+      // v3: books gained a list of videos.
+      version: 3,
       migrate: () => undefined as never,
       partialize: (state) => ({
         openBooks: state.openBooks,
@@ -1306,6 +1412,16 @@ export const useBookMCQSessions = (bookId: string | null | undefined) =>
       const book = bookId ? s.openBooks[bookId] : undefined;
       return book
         ? book.mcqSessionIds.map((id) => s.mcqSessions[id]).filter(isDefined)
+        : [];
+    }),
+  );
+
+export const useBookVideos = (bookId: string | null | undefined) =>
+  useOpenBookStore(
+    useShallow((s) => {
+      const book = bookId ? s.openBooks[bookId] : undefined;
+      return book
+        ? book.videoIds.map((id) => s.videos[id]).filter(isDefined)
         : [];
     }),
   );

@@ -149,11 +149,14 @@ function describe(svg: string): string {
  * Draws a diagram as an image. The text comes from an AI that has read the
  * student's files, so it is not trusted: browsers never run scripts or load
  * outside files from an SVG shown as an image.
+ *
+ * `room` is the space it will be shown in, 0 for as much as it needs. One that
+ * would have to shrink to fit is also tried running the other way.
  */
 export async function drawDiagram(
   source: string,
   look: DiagramLook,
-  availableWidth: number,
+  room: { width: number; height: number },
 ): Promise<Drawing> {
   const mermaid = await loadMermaid();
   const fontStyle = look.dyslexiaFont ? await loadDyslexiaFont() : "";
@@ -162,7 +165,8 @@ export async function drawDiagram(
 
   const options = {
     config: themeConfig(source, look),
-    ...(availableWidth > 0 ? { availableWidth } : {}),
+    // Mermaid turns a wide flowchart by itself, but knows nothing of height
+    ...(room.width > 0 && !room.height ? { availableWidth: room.width } : {}),
   };
   const render = (text: string) => mermaid.render("diagram", text, options);
 
@@ -180,10 +184,16 @@ export async function drawDiagram(
       return { ok: false };
     }
   }
-  const other = availableWidth > 0 && result.width > availableWidth && turned(text);
+  // 1 or more when it fits at full size
+  const fit = ({ width, height }: { width: number; height: number }) =>
+    Math.min(
+      room.width > 0 ? room.width / width : Infinity,
+      room.height > 0 ? room.height / height : Infinity,
+    );
+  const other = fit(result) < 1 && turned(text);
   if (other) {
     const next = await render(other);
-    if (next.width < result.width) result = next;
+    if (fit(next) > fit(result)) result = next;
   }
   const svg = result.svg.replace(/^<svg[^>]*>/, (tag) => tag + fontStyle);
   return {

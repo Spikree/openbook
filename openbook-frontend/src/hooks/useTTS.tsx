@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { speakableText, speechChunks } from "@/lib/speech";
-import { trackVoiceDownload } from "@/lib/voiceDownload";
+import { naturalVoiceReady, systemUtterance } from "@/lib/voice";
 import { useSettingsStore } from "@/store/settingsStore";
 
 /** One read-aloud run; flipping `cancelled` stops it between steps. */
@@ -14,27 +14,12 @@ interface Run {
   interrupt: (() => void) | null;
 }
 
-const SYSTEM_PREFERRED = [
-  "Google UK English Female",
-  "Google US English",
-  "Samantha",
-  "Karen",
-  "Daniel",
-  "Moira",
-];
-
 /** The operating system's voice — instant, always available, robotic. */
 function speakWithSystem(text: string, speed: number, run: Run): Promise<void> {
   return new Promise((resolve) => {
     if (!window.speechSynthesis || run.cancelled) return resolve();
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
-    const best = SYSTEM_PREFERRED.map((n) => voices.find((v) => v.name === n)).find(
-      Boolean,
-    );
-    if (best) utterance.voice = best;
-    utterance.rate = speed;
+    const utterance = systemUtterance(text, speed);
     utterance.onend = () => resolve();
     utterance.onerror = () => resolve();
     run.interrupt = () => {
@@ -102,7 +87,7 @@ export function useTTS() {
       runRef.current = run;
       setIsSpeaking(true);
 
-      const { ttsEngine, ttsVoice, ttsSpeed } = useSettingsStore.getState();
+      const { ttsVoice, ttsSpeed } = useSettingsStore.getState();
       const chunks = speechChunks(speakableText(text));
 
       const finish = () => {
@@ -121,25 +106,7 @@ export function useTTS() {
 
       if (!chunks.length) return finish();
 
-      if (ttsEngine === "system") {
-        await systemFrom(0);
-        return finish();
-      }
-
-      // Kokoro is only used once downloaded; a first click starts the
-      // download and this answer is read by the system voice meanwhile
-      let ready = false;
-      try {
-        const status = await api.ttsStatus();
-        ready = status.state === "ready";
-        if (!ready) {
-          if (status.state !== "downloading") await api.ttsPrepare();
-          // one live progress toast, however many times Listen is pressed
-          trackVoiceDownload();
-        }
-      } catch {
-        /* backend unreachable — `ready` stays false: system voice */
-      }
+      const ready = await naturalVoiceReady();
       if (run.cancelled) return;
       if (!ready) {
         await systemFrom(0);

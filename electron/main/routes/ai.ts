@@ -16,6 +16,7 @@ import {
 } from "../services/providers/index.js";
 import { recentChat } from "../services/history.js";
 import { diagramPolicy, sourcePolicy } from "../services/prompts.js";
+import { readVideo, videoPrompt } from "../services/video.js";
 import { selectContext } from "../services/retrieval.js";
 import { prepareWorkspace } from "../services/workspace.js";
 import {
@@ -23,6 +24,7 @@ import {
   serializeFlashcard,
   serializeMCQSession,
   serializeSummary,
+  serializeVideo,
 } from "./serialize.js";
 import { libraryScope, scopeNote, type LibraryScope } from "../services/scope.js";
 
@@ -111,23 +113,25 @@ function parseJsonLoose<T>(raw: string, what: string): T {
     .replace(/^```(?:json)?/i, "")
     .replace(/```$/, "")
     .trim();
+  const inner = cleaned.match(/[[{][\s\S]*[\]}]/)?.[0] ?? cleaned;
 
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    const match = cleaned.match(/[[{][\s\S]*[\]}]/);
-    if (match) {
-      try {
-        return JSON.parse(match[0]) as T;
-      } catch {
-        /* fall through */
-      }
+  for (const text of [cleaned, inner, withEscapedLines(inner)]) {
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      /* try the next */
     }
-    throw new HTTPException(500, {
-      message: `AI returned malformed ${what}. Please try again.`,
-    });
   }
+  throw new HTTPException(500, {
+    message: `AI returned malformed ${what}. Please try again.`,
+  });
 }
+
+/** Real line breaks inside a JSON string, which models write in long ones. */
+const withEscapedLines = (json: string) =>
+  json.replace(/"(?:[^"\\]|\\[\s\S])*"/g, (text) =>
+    text.replace(/\r?\n/g, "\\n").replace(/\t/g, "\\t"),
+  );
 
 /** Models sometimes wrap the array: `{"flashcards": [...]}`. */
 function asArray(parsed: unknown): Record<string, unknown>[] {
@@ -240,7 +244,7 @@ aiRoute.post("/chat", async (c) => {
   });
 });
 
-/** Shared shape for the four bulk generators. */
+/** Shared shape for the bulk generators. */
 async function runGenerator(
   body: BaseRequest,
   query: string,
@@ -408,6 +412,39 @@ The correct_index must be the integer index (0, 1, 2, or 3) of the correct optio
     .values({ id: randomUUID(), openbookId: body.openbook_id, questions })
     .returning();
   return c.json({ session: serializeMCQSession(row) });
+});
+
+aiRoute.post("/video", async (c) => {
+  const body = await c.req.json<BaseRequest & { topic?: string | null }>();
+  const topic = (body.topic ?? "").trim().slice(0, 300);
+  const response = await runGenerator(
+    body,
+    // no topic: an even spread of the material, not whatever matches a phrase
+    topic,
+    (p) => videoPrompt(sourceClause(p), topic),
+  );
+  const { included } = await libraryScope(body.openbook_id);
+  const video = readVideo(
+    parseJsonLoose<unknown>(response, "video"),
+    included.map((d) => d.relPath),
+  );
+  if (video === "not covered") {
+    throw new HTTPException(422, {
+      message:
+        "Your ticked files don't seem to cover that. Try another topic, or tick more files.",
+    });
+  }
+  if (!video) {
+    throw new HTTPException(500, {
+      message: "AI returned no usable scenes. Please try again.",
+    });
+  }
+
+  const [row] = await getDb()
+    .insert(schema.videos)
+    .values({ id: randomUUID(), openbookId: body.openbook_id, ...video })
+    .returning();
+  return c.json({ video: serializeVideo(row) });
 });
 
 aiRoute.post("/mark-exam", async (c) => {

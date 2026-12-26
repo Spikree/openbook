@@ -42,13 +42,16 @@ export function withQuotedLabels(source: string): string | null {
 export const isTimeline = (source: string) => /^\s*timeline\b/m.test(source);
 
 /**
- * The same diagram running the other way, to try when it is too wide: a
- * timeline down the page, or a flowchart with many boxes side by side turned
- * so they stack. Null for anything else.
+ * The same diagram running the other way, to try when it does not fit: a
+ * timeline down the page, or a flowchart turned on its side. Null for
+ * anything else.
  */
 export function turned(source: string): string | null {
   const other = source
     .replace(/^(\s*timeline)[ \t]*$/m, "$1 TD")
-    .replace(/^(\s*(?:flowchart|graph))[ \t]+(?:TD|TB)\b/m, "$1 LR");
+    .replace(
+      /^(\s*(?:flowchart|graph))[ \t]+(TD|TB|LR)\b/m,
+      (_, start: string, way: string) => `${start} ${way === "LR" ? "TD" : "LR"}`,
+    );
   return other === source ? null : other;
 }

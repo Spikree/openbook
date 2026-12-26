@@ -8,6 +8,7 @@ import type {
   NoteRow,
   OpenBookRow,
   SummaryRow,
+  VideoRow,
 } from "../db/schema.js";
 import { canOpenFolder } from "../services/library.js";
 
@@ -100,4 +101,12 @@ export const serializeMCQSession = (r: MCQSessionRow) => ({
   questions: r.questions,
   created_at: r.createdAt.toISOString(),
   updated_at: r.updatedAt.toISOString(),
+});
+
+export const serializeVideo = (r: VideoRow) => ({
+  id: r.id,
+  openbook_id: r.openbookId,
+  title: r.title,
+  scenes: r.scenes,
+  created_at: r.createdAt.toISOString(),
 });

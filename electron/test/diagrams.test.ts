@@ -39,11 +39,10 @@ test("colours chosen by the AI are dropped, words are kept", () => {
   assert.equal(withoutColours(mindmap), mindmap);
 });
 
-test("wide timelines and flowcharts can be turned, nothing else", () => {
+test("timelines and flowcharts can be turned, nothing else", () => {
   assert.equal(turned("timeline\n  1914 : War"), "timeline TD\n  1914 : War");
   assert.equal(turned("flowchart TD\n  A --> B"), "flowchart LR\n  A --> B");
-  // Mermaid turns these itself
-  assert.equal(turned("flowchart LR\n  A --> B"), null);
+  assert.equal(turned("flowchart LR\n  A --> B"), "flowchart TD\n  A --> B");
   assert.equal(turned("timeline LR\n  1914 : War"), null);
   assert.equal(turned("mindmap\n  timeline of war"), null);
 });

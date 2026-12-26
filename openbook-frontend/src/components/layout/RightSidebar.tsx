@@ -5,6 +5,7 @@ import {
   useBookExamSessions,
   useBookMCQSessions,
   useBookNotes,
+  useBookVideos,
 } from "@/store/openBookStore";
 import type { MCQSession } from "@/store/openBookStore";
 import { useActiveOpenBook } from "@/hooks/useActiveOpenBook";
@@ -15,6 +16,7 @@ import {
   Brain,
   GraduationCap,
   CircleDot,
+  Clapperboard,
   Clock,
   Trash2,
   Sparkles,
@@ -23,6 +25,7 @@ import {
 import { FlashcardsDialog } from "@/components/flashcards/FlashcardsDialog";
 import { ExamDialog } from "@/components/flashcards/ExamDialog";
 import { MCQDialog } from "@/components/flashcards/MCQDialog";
+import { VideoDialog } from "@/components/video/VideoDialog";
 import { NoteEditor } from "@/components/notes/NoteEditor";
 
 type GenerateType = "flashcards" | "exam" | "mcq";
@@ -52,15 +55,18 @@ export function RightSidebar() {
   const removeExamSession = useOpenBookStore((s) => s.removeExamSession);
   const removeMCQSession = useOpenBookStore((s) => s.removeMCQSession);
   const removeAllFlashcards = useOpenBookStore((s) => s.removeAllFlashcards);
+  const removeVideo = useOpenBookStore((s) => s.removeVideo);
   const deleteNote = useOpenBookStore((s) => s.deleteNote);
   const loadNotes = useOpenBookStore((s) => s.loadNotes);
   const setActiveDialog = useUIStore((s) => s.setActiveDialog);
+  const makingVideoFor = useUIStore((s) => s.makingVideoFor);
 
   const activeOpenBook = useActiveOpenBook(); // from URL param
   const documents = useBookDocuments(activeOpenBook?.id);
   const flashcards = useBookFlashcards(activeOpenBook?.id);
   const examSessions = useBookExamSessions(activeOpenBook?.id);
   const mcqSessions = useBookMCQSessions(activeOpenBook?.id);
+  const videos = useBookVideos(activeOpenBook?.id);
   const notes = useBookNotes(activeOpenBook?.id);
 
   const [isGenerating, setIsGenerating] = useState<GenerateType | null>(null);
@@ -112,6 +118,7 @@ export function RightSidebar() {
     flashcards: Brain,
     exam: GraduationCap,
     mcq: CircleDot,
+    video: Clapperboard,
     note: StickyNote,
   };
 
@@ -140,6 +147,12 @@ export function RightSidebar() {
       id: s.id,
       label: mcqLabel(s.questions),
       createdAt: s.createdAt,
+    })),
+    ...videos.map((v) => ({
+      type: "video" as const,
+      id: v.id,
+      label: v.title,
+      createdAt: v.createdAt,
     })),
     ...notes.map((n) => ({
       type: "note" as const,
@@ -176,6 +189,23 @@ export function RightSidebar() {
             </span>
           </button>
         ))}
+
+        <button
+          onClick={() => setActiveDialog({ type: "video", videoId: null })}
+          disabled={noDocsSelected}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border border-border hover:bg-muted/50 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <div className="w-7 h-7 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
+            {makingVideoFor ? (
+              <Sparkles className="w-3.5 h-3.5 text-primary animate-pulse" />
+            ) : (
+              <Clapperboard className="w-3.5 h-3.5 text-primary" />
+            )}
+          </div>
+          <span className="text-sm text-foreground">
+            {makingVideoFor ? "Making your video..." : "Explain as Video"}
+          </span>
+        </button>
 
         <button
           onClick={() => setActiveDialog({ type: "note", noteId: null })}
@@ -224,6 +254,8 @@ export function RightSidebar() {
                         setActiveDialog({ type: "exam", sessionId: item.id });
                       else if (item.type === "mcq")
                         setActiveDialog({ type: "mcq", sessionId: item.id });
+                      else if (item.type === "video")
+                        setActiveDialog({ type: "video", videoId: item.id });
                       else if (item.type === "note")
                         setActiveDialog({ type: "note", noteId: item.id });
                     }}
@@ -246,6 +278,8 @@ export function RightSidebar() {
                         removeMCQSession(activeOpenBook.id, item.id);
                       else if (item.type === "flashcards")
                         removeAllFlashcards(activeOpenBook.id);
+                      else if (item.type === "video")
+                        removeVideo(activeOpenBook.id, item.id);
                       else if (item.type === "note")
                         deleteNote(activeOpenBook.id, item.id);
                     }}
@@ -263,6 +297,7 @@ export function RightSidebar() {
       <FlashcardsDialog openBookId={activeOpenBook.id} />
       <ExamDialog openBookId={activeOpenBook.id} />
       <MCQDialog openBookId={activeOpenBook.id} />
+      <VideoDialog openBookId={activeOpenBook.id} />
       <NoteEditor openBookId={activeOpenBook.id} />
     </div>
   );

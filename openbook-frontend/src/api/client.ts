@@ -364,6 +364,24 @@ export const api = {
     return res.json();
   },
 
+  /** `topic` empty = the main ideas in the ticked files. */
+  generateVideo: async (openBookId: string, topic: string) => {
+    const res = await apiFetch(`${BASE_URL}/ai/video`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        openbook_id: openBookId,
+        topic,
+        ...getModelConfig(),
+      }),
+    });
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}));
+      throw new Error(detail.detail ?? "Try again");
+    }
+    return res.json();
+  },
+
   chat: async (
     openBookId: string,
     message: string,
@@ -521,6 +539,14 @@ export const api = {
       method: "DELETE",
     });
     if (!res.ok) throw new Error("Failed to delete MCQ");
+    return res.json();
+  },
+
+  deleteVideo: async (videoId: string) => {
+    const res = await apiFetch(`${BASE_URL}/study/videos/${videoId}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) throw new Error("Failed to delete video");
     return res.json();
   },
 

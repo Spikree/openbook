@@ -222,12 +222,13 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
   };
 
   useEffect(() => {
-    if (pendingChatMessage) {
+    // one sent during an answer waits for it to finish
+    if (pendingChatMessage && !isLoading) {
       const msg = pendingChatMessage;
       setPendingChatMessage(null);
       setTimeout(() => handleSendMessage(msg), 0);
     }
-  }, [pendingChatMessage]);
+  }, [pendingChatMessage, isLoading]);
 
   const handleSend = async () => {
     await handleSendMessage(input);
@@ -345,7 +346,7 @@ export function ChatPanel({ openBookId }: ChatPanelProps) {
                         </button>
                       </div>
                     ) : (
-                      <div className="max-w-[80%] rounded-xl px-3 py-2 text-sm bg-primary text-primary-foreground">
+                      <div className="max-w-[80%] whitespace-pre-wrap rounded-xl px-3 py-2 text-sm bg-primary text-primary-foreground">
                         {msg.image && (
                           <img
                             src={`data:image/png;base64,${msg.image}`}

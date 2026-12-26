@@ -30,6 +30,18 @@ export interface MCQQuestion {
   selectedIndex: number | null;
 }
 
+/** One part of a narrated explanation. */
+export interface VideoScene {
+  id: string;
+  heading: string;
+  /** a few key words, in the order the narration mentions them */
+  points: string[];
+  /** Mermaid text, drawn by the renderer */
+  diagram: string | null;
+  narration: string;
+  source: { file: string; page: number | null } | null;
+}
+
 export const openbooks = sqliteTable("openbooks", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -238,6 +250,26 @@ export const mcqSessions = sqliteTable(
   (t) => [index("mcq_sessions_openbook_idx").on(t.openbookId)],
 );
 
+/**
+ * A narrated explanation. It is saved as a script, not a video file: the
+ * renderer draws the scenes and reads them aloud as it plays.
+ */
+export const videos = sqliteTable(
+  "videos",
+  {
+    id: text("id").primaryKey(),
+    openbookId: text("openbook_id")
+      .notNull()
+      .references(() => openbooks.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    scenes: text("scenes", { mode: "json" }).notNull().$type<VideoScene[]>(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(now),
+  },
+  (t) => [index("videos_openbook_idx").on(t.openbookId)],
+);
+
 export const notes = sqliteTable(
   "notes",
   {
@@ -281,6 +313,7 @@ export const openbooksRelations = relations(openbooks, ({ many }) => ({
   summaries: many(summaries),
   examSessions: many(examSessions),
   mcqSessions: many(mcqSessions),
+  videos: many(videos),
   notes: many(notes),
 }));
 
@@ -309,4 +342,5 @@ export type FlashcardRow = typeof flashcards.$inferSelect;
 export type SummaryRow = typeof summaries.$inferSelect;
 export type ExamSessionRow = typeof examSessions.$inferSelect;
 export type MCQSessionRow = typeof mcqSessions.$inferSelect;
+export type VideoRow = typeof videos.$inferSelect;
 export type CustomProviderRow = typeof customProviders.$inferSelect;

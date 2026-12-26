@@ -31,6 +31,8 @@ interface SettingsStore {
   ttsVoice: string;
   // 1 = normal, applies to both engines
   ttsSpeed: number;
+  /** show the words of a video as they are said */
+  captions: boolean;
 
   // ── layout ──
   /** the library panel on the left of an OpenBook */
@@ -54,6 +56,7 @@ interface SettingsStore {
   setTtsEngine: (engine: "kokoro" | "system") => void;
   setTtsVoice: (voice: string) => void;
   setTtsSpeed: (speed: number) => void;
+  toggleCaptions: () => void;
   setOllamaUrl: (url: string) => void;
   setSelectedModelCapabilities: (caps: string[]) => void;
   toggleLibrary: () => void;
@@ -84,6 +87,7 @@ export const useSettingsStore = create<SettingsStore>()(
       ttsVoice: "af_heart",
       // a little slower than normal
       ttsSpeed: 0.9,
+      captions: true,
 
       libraryOpen: true,
       toolsOpen: true,
@@ -114,6 +118,7 @@ export const useSettingsStore = create<SettingsStore>()(
       setTtsEngine: (engine) => set({ ttsEngine: engine }),
       setTtsVoice: (voice) => set({ ttsVoice: voice }),
       setTtsSpeed: (speed) => set({ ttsSpeed: speed }),
+      toggleCaptions: () => set((s) => ({ captions: !s.captions })),
       setOllamaUrl: (url) => set({ ollamaUrl: url }),
 
       setSelectedModelCapabilities: (caps) =>

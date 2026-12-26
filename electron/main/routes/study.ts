@@ -9,11 +9,12 @@ import {
   serializeMCQSession,
   serializeMessage,
   serializeSummary,
+  serializeVideo,
 } from "./serialize.js";
 
 /**
  * Everything a student produced while studying an OpenBook: the conversation,
- * flashcards, exams, MCQs and summaries. Rows are created by the AI routes as
+ * flashcards, exams, MCQs, videos and summaries. Rows are created by the AI routes as
  * they generate; this route reads them back and records the student's
  * progress (answers, selections, marking) against them.
  */
@@ -137,6 +138,15 @@ studyRoute.delete("/mcqs/:id", async (c) => {
   return c.json({ message: "MCQ deleted" });
 });
 
+studyRoute.delete("/videos/:id", async (c) => {
+  const [row] = await getDb()
+    .delete(schema.videos)
+    .where(eq(schema.videos.id, c.req.param("id")))
+    .returning();
+  if (!row) throw new HTTPException(404, { message: "Video not found" });
+  return c.json({ message: "Video deleted" });
+});
+
 // ───────── per-OpenBook routes ─────────
 
 /** Everything for one OpenBook, oldest first — loaded when it is opened. */
@@ -149,7 +159,7 @@ studyRoute.get("/:openbookId", async (c) => {
   });
   if (!book) throw new HTTPException(404, { message: "OpenBook not found" });
 
-  const [messages, flashcards, examSessions, mcqSessions, summaries] =
+  const [messages, flashcards, examSessions, mcqSessions, summaries, videos] =
     await Promise.all([
       db
         .select()
@@ -176,6 +186,11 @@ studyRoute.get("/:openbookId", async (c) => {
         .from(schema.summaries)
         .where(eq(schema.summaries.openbookId, id))
         .orderBy(asc(schema.summaries.createdAt)),
+      db
+        .select()
+        .from(schema.videos)
+        .where(eq(schema.videos.openbookId, id))
+        .orderBy(asc(schema.videos.createdAt)),
     ]);
 
   return c.json({
@@ -184,6 +199,7 @@ studyRoute.get("/:openbookId", async (c) => {
     exam_sessions: examSessions.map(serializeExamSession),
     mcq_sessions: mcqSessions.map(serializeMCQSession),
     summaries: summaries.map(serializeSummary),
+    videos: videos.map(serializeVideo),
   });
 });
 
