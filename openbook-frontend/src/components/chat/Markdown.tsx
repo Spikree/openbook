@@ -1,5 +1,7 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import { FileText } from "lucide-react";
+import { gfmTable } from "micromark-extension-gfm-table";
+import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { Diagram } from "./Diagram";
 
 /**
@@ -68,6 +70,13 @@ function remarkCitations() {
   return (tree: MdNode) => walk(tree);
 }
 
+/** Tables are not part of basic Markdown, which shows them as rows of pipes. */
+function remarkTables(this: { data(): object }) {
+  const data = this.data() as Record<string, unknown[] | undefined>;
+  (data.micromarkExtensions ??= []).push(gfmTable());
+  (data.fromMarkdownExtensions ??= []).push(gfmTableFromMarkdown());
+}
+
 /**
  * Turns ```mermaid blocks into <figure> elements, which Markdown itself never
  * produces, for the component below to draw. While an answer is arriving, a
@@ -112,6 +121,14 @@ const components: Components = {
       />
     );
   },
+  // scrolls sideways when the columns do not fit, instead of the whole chat
+  table: ({ children }) => (
+    <div className="my-3 max-w-full overflow-x-auto rounded-lg border border-border bg-card">
+      <table className="my-0 text-sm [&_td]:min-w-[6.5rem] [&_td]:px-3 [&_td]:py-2 [&_th]:min-w-[6.5rem] [&_th]:bg-secondary [&_th]:px-3 [&_th]:py-2 [&_thead]:border-border [&_tr]:border-border">
+        {children}
+      </table>
+    </div>
+  ),
   a: ({ href, title, children }) => {
     if (href === CITE_HREF) {
       return (
@@ -143,7 +160,7 @@ export function Markdown({
 }) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkCitations, [remarkDiagrams, { streaming }]]}
+      remarkPlugins={[remarkTables, remarkCitations, [remarkDiagrams, { streaming }]]}
       components={components}
     >
       {children}
