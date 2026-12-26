@@ -1,6 +1,6 @@
 import type { CustomProviderRow } from "../../db/schema.js";
 import { LIBRARY_TOOL_GUIDANCE, LIBRARY_TOOLS, runLibraryTool } from "../libraryTools.js";
-import { diagramPolicy, PERSONA } from "../prompts.js";
+import { PERSONA, visualsPolicy } from "../prompts.js";
 import { libraryScope } from "../scope.js";
 import { selectContext } from "../retrieval.js";
 import { decryptSecret } from "../secrets.js";
@@ -178,9 +178,9 @@ export function createOpenAICompatibleProvider(row: CustomProviderRow): LLMProvi
     const key = apiKey();
     const toolKey = `${row.id}:${model}`;
     const persona =
-      req.diagrams === undefined
+      req.visuals === undefined
         ? PERSONA
-        : `${PERSONA}\n\n${diagramPolicy(req.diagrams)}`;
+        : `${PERSONA}\n\n${visualsPolicy(req.visuals)}`;
 
     // fallback path for models without function calling
     const withContext = async (): Promise<Message[]> => {

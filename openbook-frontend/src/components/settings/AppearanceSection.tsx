@@ -27,6 +27,8 @@ export function AppearanceSection() {
   const isDark = useResolvedDark();
   const diagrams = useSettingsStore((s) => s.diagrams);
   const toggleDiagrams = useSettingsStore((s) => s.toggleDiagrams);
+  const interactive = useSettingsStore((s) => s.interactive);
+  const toggleInteractive = useSettingsStore((s) => s.toggleInteractive);
 
   return (
     <>
@@ -123,6 +125,16 @@ export function AppearanceSection() {
             label="Diagrams in answers"
             checked={diagrams}
             onChange={toggleDiagrams}
+          />
+        </SettingRow>
+        <SettingRow
+          title="Interactive explanations"
+          description="The AI adds something to play with when changing a value helps explain it, such as code or a formula"
+        >
+          <Switch
+            label="Interactive explanations"
+            checked={interactive}
+            onChange={toggleInteractive}
           />
         </SettingRow>
       </SettingsGroup>

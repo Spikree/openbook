@@ -2,6 +2,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import { FileText } from "lucide-react";
 import { gfmTable } from "micromark-extension-gfm-table";
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
+import { Interactive } from "@/components/interactive/Interactive";
 import { Diagram } from "./Diagram";
 
 /**
@@ -78,16 +79,17 @@ function remarkTables(this: { data(): object }) {
 }
 
 /**
- * Turns ```mermaid blocks into <figure> elements, which Markdown itself never
- * produces, for the component below to draw. While an answer is arriving, a
- * block is not ready until its closing fence has.
+ * Turns ```mermaid and ```interactive blocks into <figure> elements, which
+ * Markdown itself never produces, for the component below to draw. While an
+ * answer is arriving, a block is not ready until its closing fence has.
  */
-function remarkDiagrams({ streaming }: { streaming: boolean }) {
+function remarkVisuals({ streaming }: { streaming: boolean }) {
   return (tree: MdNode, file: { toString(): string }) => {
     const source = file.toString();
     const walk = (node: MdNode) => {
       node.children = node.children?.map((child) => {
-        if (child.type !== "code" || child.lang?.toLowerCase() !== "mermaid") {
+        const lang = child.lang?.toLowerCase() ?? "";
+        if (child.type !== "code" || !["mermaid", "interactive"].includes(lang)) {
           walk(child);
           return child;
         }
@@ -95,10 +97,11 @@ function remarkDiagrams({ streaming }: { streaming: boolean }) {
         const block = source.slice(start?.offset, end?.offset);
         const closed = /\n[ \t>]*(?:`{3,}|~{3,})[ \t]*$/.test(block);
         return {
-          type: "diagram",
+          type: "visual",
           data: {
             hName: "figure",
             hProperties: {
+              "data-lang": lang,
               "data-source": child.value ?? "",
               "data-ready": String(closed || !streaming),
             },
@@ -113,9 +116,10 @@ function remarkDiagrams({ streaming }: { streaming: boolean }) {
 
 const components: Components = {
   figure: (props) => {
-    const data = props as { "data-source"?: string; "data-ready"?: string };
+    const data = props as Record<`data-${string}`, string | undefined>;
+    const Visual = data["data-lang"] === "interactive" ? Interactive : Diagram;
     return (
-      <Diagram
+      <Visual
         source={data["data-source"] ?? ""}
         ready={data["data-ready"] === "true"}
       />
@@ -160,7 +164,7 @@ export function Markdown({
 }) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkTables, remarkCitations, [remarkDiagrams, { streaming }]]}
+      remarkPlugins={[remarkTables, remarkCitations, [remarkVisuals, { streaming }]]}
       components={components}
     >
       {children}

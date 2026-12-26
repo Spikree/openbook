@@ -1,4 +1,4 @@
-import { useContext, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Maximize2, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useDrawing } from "@/hooks/useDrawing";
-import { DiagramRetry } from "@/lib/diagramRetry";
+import { VisualFailed } from "./VisualFailed";
 
 /** Below this share of its full size, a wide diagram scrolls instead. */
 const SMALLEST = 0.7;
@@ -17,7 +17,6 @@ export function Diagram({ source, ready }: { source: string; ready: boolean }) {
   const box = useRef<HTMLElement>(null);
   const drawing = useDrawing(ready ? source : null, box, { padding: 24 });
   const [enlarged, setEnlarged] = useState(false);
-  const retry = useContext(DiagramRetry);
 
   return (
     // a fixed width, or the box would be as wide as whatever is in it so far
@@ -73,22 +72,11 @@ export function Diagram({ source, ready }: { source: string; ready: boolean }) {
           </Dialog>
         </>
       ) : (
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-3">
-            <p>This diagram couldn’t be drawn.</p>
-            {retry && (
-              <Button variant="outline" size="sm" onClick={retry}>
-                Try again
-              </Button>
-            )}
-          </div>
-          <details className="text-muted-foreground">
-            <summary className="cursor-pointer">Show what the AI wrote</summary>
-            <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono">
-              {source}
-            </pre>
-          </details>
-        </div>
+        <VisualFailed
+          message="This diagram couldn’t be drawn."
+          request="The diagram in your last answer could not be drawn. Please draw it again, more simply."
+          source={source}
+        />
       )}
     </figure>
   );

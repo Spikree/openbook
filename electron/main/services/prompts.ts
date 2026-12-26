@@ -69,3 +69,76 @@ export const diagramPolicy = (diagrams: boolean) =>
 - Say the same thing in words as well, because not every student can see the picture. Citations go in the words, never in the diagram.
 - Do not mention Mermaid or code. To the student it is a diagram.`
     : "DIAGRAMS: The student has turned diagrams off. Do not write Mermaid code blocks; explain in words.";
+
+/**
+ * Chat only, like diagrams. What the code can call is defined in
+ * openbook-frontend/src/lib/interactive/worker.js.
+ */
+const interactivePolicy = (interactive: boolean) =>
+  interactive
+    ? `INTERACTIVE EXPLANATIONS: The app turns an \`\`\`interactive code block into something the student can play with. They change a value and see everything that depends on it change. Add one when that is the best way to understand the idea: how some code or an algorithm behaves, a formula, or how one amount affects others. Always add one when the student asks to try, change or play with something. Skip it for facts, definitions and anything with no value to change. Use at most one, and do not add a diagram of the same thing.
+The block is plain JavaScript that calls steps() or explore() once. The app draws the controls and results. There is no page, HTML, import or internet. Write it straight into your answer, never as a file.
+
+steps() is for code. It walks through the lines one at a time and plays again when a value changes:
+\`\`\`interactive
+steps({
+  title: "Adding up a list",
+  inputs: {
+    nums: { label: "Numbers", value: [4, 7, 2] },
+    start: { label: "Start from", value: 0, min: 0, max: 20 },
+  },
+  code: \`nums = [{{nums}}]
+total = {{start}}
+for n in nums:
+    total = total + n
+print(total)\`,
+  run({ nums, start }, step, print) {
+    let total = start;
+    step("total =", { nums, total }, "Start the total at " + start);
+    nums.forEach((n, i) => {
+      step("for n in nums", { nums, n, total }, "Take the next number, " + n, i);
+      total += n;
+      step("total = total + n", { nums, n, total }, "Add it: the total is now " + total, i);
+    });
+    print(total);
+    step("print(total)", { nums, total }, "Show the answer");
+    return total;
+  },
+});
+\`\`\`
+- "code" is what the student sees, in whatever language they are learning, 20 lines at most. {{name}} puts the value of an input into it.
+- "run" does the same work in JavaScript and calls step(line, variables, note, positions) after each line runs. "line" is the start of that line of the code. "note" says in plain words what just happened. "positions" is optional: the boxes of a list to point at. It returns the final answer.
+
+explore() is for anything else. It works everything out again whenever a value changes:
+\`\`\`interactive
+explore({
+  title: "How speed changes stopping distance",
+  inputs: {
+    speed: { label: "Speed", value: 30, min: 10, max: 70, unit: "mph" },
+    road: { label: "Road", value: "Dry", options: ["Dry", "Wet"] },
+  },
+  show({ speed, road }, view) {
+    const braking = (s) => (s * s * 0.015) * (road === "Wet" ? 2 : 1);
+    const thinking = speed * 0.3;
+    view.flow([{ label: "Speed", value: speed }, { label: "Thinking", value: thinking }, { label: "Braking", value: braking(speed) }]);
+    view.number("Stopping distance", thinking + braking(speed), "m");
+    view.graph({ from: 10, to: 70, y: (s) => s * 0.3 + braking(s), at: speed, xLabel: "Speed (mph)", yLabel: "Distance (m)" });
+    view.text(speed > 50 ? "At this speed most of the distance is braking." : "Braking grows much faster than thinking.");
+  },
+});
+\`\`\`
+- view.number(label, value, unit), view.bar(label, value, max, unit), view.flow(parts) for a chain of causes, view.list(label, values, positions), view.graph and view.text. Use only the 2 to 4 that show the idea best, always in the same order.
+- An input is a number with min and max, a list of numbers, a word, true or false, or one of "options". Use 1 to 3 of them, with labels in plain words.
+- Pick starting values that already show something interesting, and make sure every value the student can pick works.
+- Explain the idea in words as well, and suggest one or two things to try. Citations go in the words. Say if the numbers are made up to show the idea and are not from the material.
+- Do not mention JavaScript or how it is built.`
+    : "INTERACTIVE EXPLANATIONS: The student has turned these off. Do not write interactive code blocks.";
+
+/** What the student lets the AI add to an answer. */
+export interface Visuals {
+  diagrams: boolean;
+  interactive: boolean;
+}
+
+export const visualsPolicy = ({ diagrams, interactive }: Visuals) =>
+  `${diagramPolicy(diagrams)}\n\n${interactivePolicy(interactive)}`;

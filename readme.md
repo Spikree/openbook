@@ -14,6 +14,7 @@ You choose where the AI runs. With Ollama, everything stays on your machine. You
 **Studying**
 - Chat with your material, with inline citations back to the file and page
 - Diagrams in answers when a picture helps, in your theme, font and text size
+- **Interactive explanations** in answers: change a value and see what it does. Code plays through line by line, and numbers and graphs show what moved.
 - **Explain as video**: a short narrated explanation of your files, with pictures, key words and captions. Pause it, replay a part, change the speed, or ask about what you just heard.
 - Summaries, flashcards with spaced repetition, written exams with AI marking, and multiple-choice quizzes
 - Chat, videos, flashcards, exams, quizzes and summaries are all saved between sessions

@@ -322,6 +322,12 @@
   --tw-prose-invert-quote-borders: hsl(var(--border));
 }
 
+/* the browser draws these, and leaves them bright unless told the page is dark */
+.dark input[type="range"],
+.dark select {
+  color-scheme: dark;
+}
+
 /*
   Scrollbars, drawn in the theme's colours. The system's own scrollbar grows a
   plain grey track when the cursor is over it. The transparent border keeps the

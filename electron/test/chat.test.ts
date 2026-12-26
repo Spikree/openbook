@@ -110,13 +110,19 @@ test("a different AI picks up the chat where the last one left it", async () => 
   ]);
 });
 
-test("diagram rules follow the setting, and never reach the generators", async () => {
+test("rules for visuals follow the settings, and never reach the generators", async () => {
   const rules = () =>
-    received.at(-1)!.map((m) => m.content).join("\n").match(/DIAGRAMS: .{20}/g);
-  await ask("one", "with", { diagrams: true });
-  assert.deepEqual(rules(), ["DIAGRAMS: The app draws Mermai"]);
-  await ask("one", "without", { diagrams: false });
-  assert.deepEqual(rules(), ["DIAGRAMS: The student has turn"]);
+    received.at(-1)!.map((m) => m.content).join("\n").match(/(?:DIAGRAMS|INTERACTIVE EXPLANATIONS): .{20}/g);
+  await ask("one", "with", { diagrams: true, interactive: false });
+  assert.deepEqual(rules(), [
+    "DIAGRAMS: The app draws Mermai",
+    "INTERACTIVE EXPLANATIONS: The student has turn",
+  ]);
+  await ask("one", "without", { diagrams: false, interactive: true });
+  assert.deepEqual(rules(), [
+    "DIAGRAMS: The student has turn",
+    "INTERACTIVE EXPLANATIONS: The app turns an ```",
+  ]);
   await aiRoute.request("/flashcards", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

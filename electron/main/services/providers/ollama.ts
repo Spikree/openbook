@@ -70,7 +70,7 @@ export const ollamaProvider: LLMProvider = {
         ],
         req.context,
         { url: req.ollamaUrl, model: req.model },
-        diagramPolicy(req.diagrams === true),
+        diagramPolicy(req.visuals?.diagrams === true),
       )) {
         full += chunk;
         yield { type: "text", delta: chunk };

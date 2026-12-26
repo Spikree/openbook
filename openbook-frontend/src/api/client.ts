@@ -400,6 +400,7 @@ export const api = {
         // the backend ignores this for providers without a search tool
         allow_web: useSettingsStore.getState().allowWeb,
         diagrams: useSettingsStore.getState().diagrams,
+        interactive: useSettingsStore.getState().interactive,
         images,
         ...getModelConfig(),
       }),

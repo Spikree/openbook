@@ -1,4 +1,5 @@
 import type { ToolActivity } from "../../db/schema.js";
+import type { Visuals } from "../prompts.js";
 
 /** Providers emit a typed event stream — agents do more than emit text. */
 export type AgentEvent =
@@ -61,8 +62,8 @@ export interface ProviderRequest {
   effort?: string | null;
   /** the student allowed internet sources — only honoured if supportsWeb */
   allowWeb?: boolean;
-  /** may draw diagrams; chat only, so unset for the generators */
-  diagrams?: boolean;
+  /** what it may add to an answer; chat only, so unset for the generators */
+  visuals?: Visuals;
 }
 
 export interface ChatRequest extends ProviderRequest {

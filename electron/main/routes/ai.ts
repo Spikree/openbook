@@ -15,7 +15,7 @@ import {
   type ProviderRequest,
 } from "../services/providers/index.js";
 import { recentChat } from "../services/history.js";
-import { diagramPolicy, sourcePolicy } from "../services/prompts.js";
+import { sourcePolicy, visualsPolicy } from "../services/prompts.js";
 import { readVideo, videoPrompt } from "../services/video.js";
 import { selectContext } from "../services/retrieval.js";
 import { prepareWorkspace } from "../services/workspace.js";
@@ -162,6 +162,8 @@ aiRoute.post("/chat", async (c) => {
       allow_web?: boolean;
       /** the student wants diagrams where they help */
       diagrams?: boolean;
+      /** and explanations they can play with */
+      interactive?: boolean;
       images?: string[];
     }
   >();
@@ -189,10 +191,13 @@ aiRoute.post("/chat", async (c) => {
     })
     .onConflictDoNothing();
 
-  const diagrams = body.diagrams === true;
+  const visuals = {
+    diagrams: body.diagrams === true,
+    interactive: body.interactive === true,
+  };
   // the others are told in their system message
   const question = provider.readsWorkspace
-    ? `${diagramPolicy(diagrams)}\n\n${body.message}`
+    ? `${visualsPolicy(visuals)}\n\n${body.message}`
     : body.message;
 
   return streamSSE(c, async (stream) => {
@@ -212,7 +217,7 @@ aiRoute.post("/chat", async (c) => {
     try {
       for await (const event of provider.streamChat({
         ...base,
-        diagrams,
+        visuals,
         message: withScope(question, provider, scope, base.allowWeb),
         history,
         images: body.images,
