@@ -1,3 +1,4 @@
+import { useSettingsStore } from "@/store/settingsStore";
 import { useResolvedDark } from "@/store/themeStore";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 import {
@@ -11,7 +12,8 @@ import {
 const Toaster = ({ ...props }: ToasterProps) => {
   // the app's own theme, not next-themes: there is no next-themes provider,
   // so it always reported "system" and toasts ignored the in-app setting
-  const dark = useResolvedDark();
+  const isDark = useResolvedDark();
+  const dark = useSettingsStore((s) => s.highContrast) || isDark;
 
   return (
     <Sonner

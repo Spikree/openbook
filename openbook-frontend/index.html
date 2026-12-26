@@ -8,7 +8,8 @@
     <title>OpenBook</title>
     <!--
       Apply the saved theme before first paint, so dark-mode users never see a
-      white flash. Mirrors useApplyTheme; reads the "openbook-theme" store.
+      white flash. Mirrors useApplyTheme; reads the
+      "openbook-theme" and "openbook-settings" stores.
     -->
     <script>
       (function () {
@@ -20,7 +21,10 @@
           var id = (state && state.themeId) || "default";
           var dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
           var root = document.documentElement;
-          if (dark) root.classList.add("dark");
+          var settings = JSON.parse(localStorage.getItem("openbook-settings") || "{}").state;
+          var contrast = !!settings && settings.highContrast === true;
+          if (contrast) root.classList.add("high-contrast");
+          if (dark || contrast) root.classList.add("dark");
           if (id !== "default") root.setAttribute("data-theme-id", id);
         } catch (e) {}
       })();

@@ -18,7 +18,9 @@ export function useApplyTheme() {
     const root = document.documentElement;
 
     const apply = () => {
-      root.classList.toggle("dark", resolveDark(mode));
+      // high contrast is white on black in every mode, so it needs the dark
+      // variants too: light ones leave dark text on its black background
+      root.classList.toggle("dark", highContrast || resolveDark(mode));
       root.classList.remove("light"); // left behind by the old toggle
       if (themeId === "default") root.removeAttribute("data-theme-id");
       else root.setAttribute("data-theme-id", themeId);

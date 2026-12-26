@@ -313,6 +313,15 @@
   }
 }
 
+/* the parts of an answer that the typography plugin draws in greys */
+.high-contrast .prose {
+  --tw-prose-invert-body: hsl(var(--foreground));
+  --tw-prose-invert-counters: hsl(var(--foreground));
+  --tw-prose-invert-bullets: hsl(var(--foreground));
+  --tw-prose-invert-hr: hsl(var(--border));
+  --tw-prose-invert-quote-borders: hsl(var(--border));
+}
+
 /*
   Scrollbars, drawn in the theme's colours. The system's own scrollbar grows a
   plain grey track when the cursor is over it. The transparent border keeps the
